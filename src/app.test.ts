@@ -10,13 +10,6 @@ import {
   setFleetFaction,
 } from '@ui/state';
 import { monteCarloResults } from '@ui/test-helpers';
-import {
-  loadSteppersPreference,
-  loadControlMode,
-  loadThemePreference,
-  saveSteppersPreference,
-  saveThemePreference,
-} from '@ui/preferences';
 import { init as initApplication, setCombatClientFactoryForTests } from './app';
 import { exactDpsPlannerOverrides } from '@calc/exact-combat';
 import indexHtml from './index.html' with { type: 'text' };
@@ -666,7 +659,7 @@ describe('App', () => {
       getStartingShipConfig('cruiser').config
     );
     const saved = localStorage.getItem('luminary:setup');
-    expect(saved).toBe('v=2&a.cruiser=1');
+    expect(saved).toBe('v=3&a.cruiser=1');
 
     // Simulate a fresh page load with no battle in the URL. Resetting fires
     // the save subscription, so put the snapshot back before re-initializing.
@@ -680,14 +673,14 @@ describe('App', () => {
     expect(state.fleets[1].shipTypes).toHaveLength(1);
     expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
     // The restored battle also lands back in the URL for sharing.
-    expect(window.location.search).toBe('?v=2&a.cruiser=1');
+    expect(window.location.search).toBe(
+      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
+    );
   });
 });
 
 describe('App shared battle links', () => {
-  const SHARED_QUERY =
-    '?v=1&d.interceptor=3&d.interceptor.ion=1&a.cruiser=2' +
-    '&a.cruiser.hull=1&a.cruiser.ion=1&a.planner=dps';
+  const SHARED_QUERY = '?v=3&d.interceptor=3&a.cruiser=2&a.planner=dps';
 
   beforeEach(() => {
     localStorage.clear();
@@ -736,54 +729,47 @@ describe('App shared battle links', () => {
     expect(state.simulationResults?.methodLabel).toBe('Exact · NPC targeting');
   });
 
-  test('renders ship stat configurations from the query string', async () => {
+  test('renders ship blueprints from the query string', () => {
     window.history.replaceState(
       null,
       '',
-      '/?v=1&d.interceptor=1&d.interceptor.hull=1&d.interceptor.comp=1' +
-        '&d.interceptor.ion=1&a.cruiser=1&a.cruiser.hull=2' +
-        '&a.cruiser.comp=1&a.cruiser.plasma=1&a.cruiser.plasma-m=1'
+      '/?v=3&d.interceptor=1&a.cruiser=1' +
+        '&a.cruiser.parts=elc-plc-_-nus-hul-nud'
     );
-
     init();
-    await customElements.whenDefined('calc-stat-cube');
 
-    const ships = document.querySelectorAll('calc-ship-type');
-    const statValue = (ship: Element, stat: string) =>
-      ship
-        .querySelector(`[data-stat="${stat}"] input`)
-        ?.getAttribute('value') ??
-      (ship.querySelector(`[data-stat="${stat}"] input`) as HTMLInputElement)
-        ?.value;
-
-    expect(ships[0].querySelector('.ship-type-name')?.textContent).toBe(
-      'Interceptor'
+    const slotLabels = Array.from(
+      document.querySelectorAll('calc-ship-blueprint')
+    ).map((ship) =>
+      Array.from(ship.querySelectorAll('.blueprint-slot')).map((slot) =>
+        slot.getAttribute('aria-label')
+      )
     );
-    expect(statValue(ships[0], 'hull')).toBe('1');
-    expect(statValue(ships[0], 'computer')).toBe('+1');
-    expect(statValue(ships[0], 'ion-cannon')).toBe('1');
+    expect(slotLabels).toHaveLength(2);
+    expect(slotLabels[0][1]).toBe('Slot 2: Ion Cannon');
+    expect(slotLabels[1][1]).toBe('Slot 2: Plasma Cannon');
+  });
 
-    expect(ships[1].querySelector('.ship-type-name')?.textContent).toBe(
-      'Cruiser'
+  test('ignores links and saved setups from unsupported versions', () => {
+    localStorage.setItem('luminary:setup', 'v=2&a.dreadnought=2');
+    window.history.replaceState(null, '', '/?v=2&a.cruiser=2&a.cruiser.hull=9');
+    init();
+
+    expect(state.fleets.every((fleet) => fleet.shipTypes.length === 0)).toBe(
+      true
     );
-    expect(statValue(ships[1], 'hull')).toBe('2');
-    expect(statValue(ships[1], 'computer')).toBe('+1');
-    expect(statValue(ships[1], 'plasma-cannon')).toBe('1');
-    expect(statValue(ships[1], 'plasma-missile')).toBe('2');
   });
 
   test('a battle in the URL wins over the saved setup', () => {
-    localStorage.setItem('luminary:setup', 'v=1&a.dreadnought=2');
-    window.history.replaceState(null, '', '/?v=1&a.cruiser=2');
+    localStorage.setItem('luminary:setup', 'v=3&a.dreadnought=2');
+    window.history.replaceState(null, '', '/?v=3&a.cruiser=2');
     init();
 
     expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
-    expect(state.fleets[1].shipTypes[0].config.hull).toBe(0);
-    expect(state.fleets[1].shipTypes[0].config.cannons?.ion).toBe(0);
   });
 
   test('does not simulate a shared battle with an empty fleet', async () => {
-    window.history.replaceState(null, '', '/?v=1&a.cruiser=2');
+    window.history.replaceState(null, '', '/?v=3&a.cruiser=2');
     init();
 
     expect(state.fleets[0].shipTypes.length).toBe(0);
@@ -832,185 +818,32 @@ describe('App shared battle links', () => {
     init();
     expect(window.location.search).toBe('');
 
-    const ship = addShipType(
-      state.fleets[1].id,
-      ShipType.Cruiser,
-      getStartingShipConfig('cruiser').config
+    const attackerSelector = document.querySelectorAll<HTMLSelectElement>(
+      'calc-fleet .ship-selector'
+    )[1];
+    attackerSelector.value = 'cruiser';
+    attackerSelector.dispatchEvent(new Event('change'));
+    expect(window.location.search).toBe(
+      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
     );
-    expect(window.location.search).toBe('?v=2&a.cruiser=1');
 
-    updateShipType(state.fleets[1].id, ship.id, {
+    updateShipType(state.fleets[1].id, state.fleets[1].shipTypes[0].id, {
       quantity: 2,
-      config: {
-        ...getStartingShipConfig('cruiser').config,
-        hull: 2,
-      },
     });
-    expect(window.location.search).toBe('?v=2&a.cruiser=2&a.cruiser.hull=2');
+    expect(window.location.search).toBe(
+      '?v=3&a.cruiser=2&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
+    );
 
     resetFleets();
     expect(window.location.search).toBe('');
   });
 
-  test('omits UI operating stats that match their defaults', () => {
-    init();
-    const attackerSelector = document.querySelectorAll<HTMLSelectElement>(
-      'calc-fleet .ship-selector'
-    )[1];
-
-    attackerSelector.value = 'cruiser';
-    attackerSelector.dispatchEvent(new Event('change'));
-
-    expect(window.location.search).toBe('?v=2&a.cruiser=1');
-  });
-
   test('keeps the URL canonical after loading a shared battle', () => {
-    window.history.replaceState(null, '', '/?v=1&a.cruiser.hull=1&junk=x');
+    window.history.replaceState(null, '', '/?v=3&a.cruiser=1&junk=x');
     init();
 
     expect(window.location.search).toBe(
-      '?v=2&a.cruiser=1&a.cruiser.comp=0&a.cruiser.ion=0'
+      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
     );
-  });
-});
-
-describe('App steppers preference', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetFleets();
-    setSimulationResults(null);
-    window.history.replaceState(null, '', '/');
-    document.cookie = 'luminary:steppers=; Max-Age=0; Path=/';
-    document.cookie = 'luminary:controls=; Max-Age=0; Path=/';
-    document.documentElement.innerHTML = indexHtml;
-  });
-
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-    document.cookie = 'luminary:steppers=; Max-Age=0; Path=/';
-    document.cookie = 'luminary:controls=; Max-Age=0; Path=/';
-  });
-
-  test('defaults to steppers on', () => {
-    init();
-
-    const toggle = document.getElementById('steppers-toggle')!;
-    expect(
-      toggle.querySelector('[data-steppers="on"]')?.classList.contains('active')
-    ).toBe(true);
-    expect(document.body.classList.contains('no-steppers')).toBe(false);
-  });
-
-  test('turning steppers off applies the layout class and saves the cookie', () => {
-    init();
-
-    const toggle = document.getElementById('steppers-toggle')!;
-    (
-      toggle.querySelector('[data-steppers="off"]') as HTMLButtonElement
-    ).click();
-
-    expect(document.body.classList.contains('no-steppers')).toBe(true);
-    expect(loadSteppersPreference()).toBe(false);
-  });
-
-  test('restores a saved off preference on init', () => {
-    saveSteppersPreference(false);
-
-    init();
-
-    const toggle = document.getElementById('steppers-toggle')!;
-    expect(
-      toggle
-        .querySelector('[data-steppers="off"]')
-        ?.classList.contains('active')
-    ).toBe(true);
-    expect(document.body.classList.contains('no-steppers')).toBe(true);
-  });
-
-  test('rehydrates shared starting stats as a blueprint in Ship tiles mode', () => {
-    window.history.replaceState(null, '', '/?v=2&d.interceptor=1');
-    document.cookie = 'luminary:controls=ships; Path=/';
-    init();
-
-    expect(loadControlMode()).toBe('ships');
-    expect(state.fleets[0].shipTypes[0].blueprint?.slots).toEqual([
-      'nus',
-      'ioc',
-      null,
-      'nud',
-    ]);
-    expect(window.location.search).toContain(
-      'd.interceptor.parts=nus-ioc-_-nud'
-    );
-    expect(document.querySelector('calc-ship-blueprint')).not.toBeNull();
-    expect(document.querySelector('.ship-representation-notice')).toBeNull();
-  });
-
-  test('preserves blueprint data while switching control modes', () => {
-    window.history.replaceState(
-      null,
-      '',
-      '/?v=2&d.interceptor=1&d.interceptor.parts=nus-ioc-_-nud'
-    );
-    document.cookie = 'luminary:controls=ships; Path=/';
-    init();
-    const compact = document.querySelector(
-      '[data-controls="compact"]'
-    ) as HTMLButtonElement;
-
-    compact.click();
-    expect(state.fleets[0].shipTypes[0].blueprint).toBeDefined();
-    expect(loadControlMode()).toBe('compact');
-    expect(window.location.search).toContain(
-      'd.interceptor.parts=nus-ioc-_-nud'
-    );
-    expect(document.querySelector('calc-ship-blueprint')).toBeNull();
-    expect(
-      (document.querySelector('.blueprint-backed-notice') as HTMLElement).hidden
-    ).toBe(true);
-
-    (
-      document.querySelector('[data-controls="ships"]') as HTMLButtonElement
-    ).click();
-    expect(state.fleets[0].shipTypes[0].blueprint).toBeDefined();
-    expect(document.querySelector('calc-ship-blueprint')).not.toBeNull();
-  });
-});
-
-describe('App theme preference', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    resetFleets();
-    setSimulationResults(null);
-    document.cookie = 'luminary:theme=; Max-Age=0; Path=/';
-    delete document.documentElement.dataset.theme;
-    document.documentElement.innerHTML = indexHtml;
-  });
-
-  afterEach(() => {
-    document.cookie = 'luminary:theme=; Max-Age=0; Path=/';
-    delete document.documentElement.dataset.theme;
-  });
-
-  test('defaults to dark and saves an explicit theme', () => {
-    init();
-
-    const select = document.getElementById('theme-select') as HTMLSelectElement;
-    expect(select.value).toBe('dark');
-    expect(document.documentElement.dataset.theme).toBe('dark');
-
-    select.value = 'light';
-    select.dispatchEvent(new Event('change'));
-    expect(loadThemePreference()).toBe('light');
-    expect(document.documentElement.dataset.theme).toBe('light');
-  });
-
-  test('restores an explicit saved theme', () => {
-    saveThemePreference('dark');
-    init();
-
-    const select = document.getElementById('theme-select') as HTMLSelectElement;
-    expect(select.value).toBe('dark');
-    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 });

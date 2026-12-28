@@ -1,8 +1,8 @@
 @import './ui/styles/tokens.css';
 @import './ui/styles/primitives.css';
 
-/* Canonical viewport scale: mobile 40rem, tablet 48rem, laptop 64rem,
-   and extra-large desktop 80rem. Keep media-query literals aligned with
+/* Canonical viewport scale: mobile 40rem, tablet 48rem, and laptop
+   64rem. Keep media-query literals aligned with
    ui/breakpoints.ts; custom properties cannot be used in media conditions. */
 
 html {
@@ -154,36 +154,6 @@ h4 {
   width: min(100%, 36rem);
 }
 
-.steppers-control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.ui-section {
-  margin-top: var(--space-xl);
-}
-
-.ui-section h2 {
-  margin-top: 0;
-}
-
-.preferences-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-lg);
-}
-
-.theme-control {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-#theme-select {
-  width: 7.5rem;
-}
-
 @media (max-width: 40rem) {
   body {
     padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-right, 0))
@@ -213,22 +183,6 @@ h4 {
 
   .add-fleet-row .ui-button--danger {
     margin-left: 0;
-  }
-
-  .steppers-control {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-  }
-
-  .preferences-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--space-sm);
-  }
-
-  .theme-control {
-    justify-content: space-between;
   }
 }
 
@@ -362,38 +316,6 @@ html:has(.live-bar:not([hidden])) {
 
 .draw-result {
   color: var(--fleet-result, var(--color-draw));
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) :is(.defender-result, .attacker-result) {
-    --fleet-result: var(
-      --fleet-result-light-source,
-      color-mix(
-        in srgb,
-        var(--fleet-result-base) 40%,
-        var(--color-text-primary)
-      )
-    );
-    --fleet-result-soft: var(
-      --fleet-result-light-soft-source,
-      color-mix(
-        in srgb,
-        var(--fleet-result-base) 14%,
-        var(--color-bg-secondary)
-      )
-    );
-  }
-}
-
-:root[data-theme='light'] :is(.defender-result, .attacker-result) {
-  --fleet-result: var(
-    --fleet-result-light-source,
-    color-mix(in srgb, var(--fleet-result-base) 40%, var(--color-text-primary))
-  );
-  --fleet-result-soft: var(
-    --fleet-result-light-soft-source,
-    color-mix(in srgb, var(--fleet-result-base) 14%, var(--color-bg-secondary))
-  );
 }
 
 #results-container {

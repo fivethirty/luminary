@@ -59,7 +59,9 @@ export function loadRecentBattles(): RecentBattle[] {
         entry !== null &&
         typeof (entry as RecentBattle).query === 'string' &&
         typeof (entry as RecentBattle).label === 'string' &&
-        typeof (entry as RecentBattle).updatedAt === 'number'
+        typeof (entry as RecentBattle).updatedAt === 'number' &&
+        // Drops entries saved in a share format that is no longer supported.
+        parseBattleQuery((entry as RecentBattle).query) !== null
     );
   } catch {
     return [];

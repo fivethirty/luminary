@@ -641,8 +641,6 @@ export class ResultsElement extends HTMLElement {
     if (isDraw || fleetKey === 'Draw') {
       element.style.removeProperty('--fleet-result-source');
       element.style.removeProperty('--fleet-result-soft-source');
-      element.style.removeProperty('--fleet-result-light-source');
-      element.style.removeProperty('--fleet-result-light-soft-source');
       return;
     }
 
@@ -651,11 +649,6 @@ export class ResultsElement extends HTMLElement {
     const color = fleetColor(state.fleets[fleetIndex].colorId, fleetIndex);
     element.style.setProperty('--fleet-result-source', color.color);
     element.style.setProperty('--fleet-result-soft-source', color.soft);
-    element.style.setProperty('--fleet-result-light-source', color.lightResult);
-    element.style.setProperty(
-      '--fleet-result-light-soft-source',
-      color.lightResultSoft
-    );
   }
 
   private fleetIndex(fleetKey: string): number {

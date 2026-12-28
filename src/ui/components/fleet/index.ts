@@ -6,10 +6,8 @@ import type { ShipTypeElement } from '../ship-type';
 import type { ShipBlueprintElement } from '../ship-blueprint';
 import { isPlayerShipType } from '@calc/ship';
 import type { FleetState } from '@ui/state';
-import type { ControlMode } from '@ui/preferences';
 import {
   addOrSwapShipPreset,
-  ensureShipBlueprint,
   isNpcFleet,
   moveFleet,
   removeFleet,
@@ -37,7 +35,6 @@ import {
 
 export class FleetElement extends HTMLElement {
   fleet!: FleetState;
-  controlMode: ControlMode = 'steppers';
   private fleetIndex = 0;
   private shipSelectorOptions: Array<{
     value: ShipDropdownOption;
@@ -91,9 +88,6 @@ export class FleetElement extends HTMLElement {
       this.updateColorControls();
       this.updateShipSelector();
       this.updatePlannerControl();
-    });
-    this.addEventListener('ship-blueprint-created', () => {
-      this.renderShips();
     });
 
     const shipSelector = this.querySelector(
@@ -368,13 +362,7 @@ export class FleetElement extends HTMLElement {
     shipsContainer.innerHTML = '';
 
     this.fleet.shipTypes.forEach((shipType) => {
-      const useBlueprintCard =
-        this.controlMode === 'ships' && isPlayerShipType(shipType.type);
-      const showBlueprint =
-        useBlueprintCard &&
-        (Boolean(shipType.blueprint) ||
-          ensureShipBlueprint(this.fleet.id, shipType.id));
-      if (showBlueprint) {
+      if (isPlayerShipType(shipType.type)) {
         const blueprintElement = document.createElement(
           'calc-ship-blueprint'
         ) as ShipBlueprintElement;
@@ -390,15 +378,6 @@ export class FleetElement extends HTMLElement {
       ) as ShipTypeElement;
       shipElement.shipType = shipType;
       shipElement.fleetId = this.fleet.id;
-      shipElement.factionId = this.fleet.factionId;
-      shipElement.tileMode = this.controlMode === 'ships';
-      shipElement.statsLayout = useBlueprintCard
-        ? 'card'
-        : this.controlMode === 'steppers'
-          ? 'steppers'
-          : 'compact';
-      shipElement.classList.toggle('ship-blueprint-card', useBlueprintCard);
-      shipElement.offerBlueprintReplacement = useBlueprintCard;
       shipsContainer.appendChild(shipElement);
     });
   }
@@ -440,9 +419,7 @@ export class FleetElement extends HTMLElement {
   }
 
   private addShip(dropdownOption: ShipDropdownOption) {
-    const ship = addOrSwapShipPreset(this.fleet.id, dropdownOption, {
-      withBlueprint: this.controlMode === 'ships',
-    });
+    const ship = addOrSwapShipPreset(this.fleet.id, dropdownOption);
     if (!ship) return;
     this.refreshAfterShipSelection();
   }

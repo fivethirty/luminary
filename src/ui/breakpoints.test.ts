@@ -5,7 +5,7 @@ const VIEWPORT_MEDIA_QUERY =
   /@media\s*\(\s*(?:(?:min|max)-width\s*:\s*|width\s*[<>]=?\s*)(\d+(?:\.\d+)?(?:px|r?em))/g;
 
 describe('responsive breakpoints', () => {
-  test('uses the four canonical viewport widths in every stylesheet', async () => {
+  test('uses the canonical viewport widths in every stylesheet', async () => {
     const widths = new Set<string>();
 
     for (const path of new Bun.Glob('src/**/*.css').scanSync('.')) {

@@ -29,9 +29,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('renders artwork slots and stats without slot-number overlays', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     expect(element.querySelectorAll('.blueprint-slot')).toHaveLength(4);
@@ -69,9 +67,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('clears custom parts and Muon Source back to the starting blueprint', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
     const clear = element.querySelector(
       '.clear-blueprint-btn'
@@ -103,9 +99,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('keeps Muon Source visible in the workbench', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
     const external = element.querySelector('.external-section')!;
 
@@ -121,12 +115,8 @@ describe('ShipBlueprint', () => {
   });
 
   test('immediately disables Muon Source for the other ships in its fleet', () => {
-    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
-    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
+    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const interceptor = render(interceptorShip.id);
     const cruiser = render(cruiserShip.id);
     const interceptorMuon = interceptor.querySelector(
@@ -150,9 +140,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('renders hull without a plus sign', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const element = render(ship.id);
     const hull = element.querySelector(
       '[data-blueprint-stat="hull"]'
@@ -167,9 +155,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('names the selected part in the picker heading', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
@@ -180,9 +166,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('opens a searchable bucketed dialog with sections collapsed by default', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const element = render(ship.id);
     const firstSlot = element.querySelector(
       '[data-slot="0"]'
@@ -247,9 +231,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('keeps homebrew in a labeled final section without covering installed artwork', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
@@ -299,9 +281,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('clears the slot highlight when editing ends', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const element = render(ship.id);
     let slot = element.querySelector('[data-slot="2"]') as HTMLButtonElement;
 
@@ -326,9 +306,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('searches only tile names, not headings or stats', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
@@ -355,9 +333,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('loads picker images only for expanded sections', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
@@ -394,9 +370,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('loads only matching picker images while searching', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
@@ -436,9 +410,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('only removes replacement parts and restores the starting part', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
@@ -494,9 +466,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('shows three recently used parts first in an expanded picker section', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     const installFromDialog = (slot: number, partId: string) => {
@@ -571,9 +541,7 @@ describe('ShipBlueprint', () => {
     const blockedSlots = [3, 3, 4, 3];
 
     ships.forEach((preset, index) => {
-      const ship = addOrSwapShipPreset('fleet-0', preset, {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', preset)!;
       const element = render(ship.id);
       const blocked = element.querySelector(
         `.blueprint-slot-blocked[data-slot="${blockedSlots[index]}"]`
@@ -585,9 +553,7 @@ describe('ShipBlueprint', () => {
 
   test('hides movement readouts for stationary blueprints', () => {
     setFleetFaction('fleet-0', 'terran');
-    const starbase = addOrSwapShipPreset('fleet-0', 'starbase', {
-      withBlueprint: true,
-    })!;
+    const starbase = addOrSwapShipPreset('fleet-0', 'starbase')!;
     const starbaseElement = render(starbase.id);
     const starbaseMovement = starbaseElement.querySelector(
       '[data-blueprint-stat="movement"]'
@@ -598,9 +564,7 @@ describe('ShipBlueprint', () => {
 
     resetFleets();
     setFleetFaction('fleet-0', 'exiles');
-    const orbital = addOrSwapShipPreset('fleet-0', 'orbital', {
-      withBlueprint: true,
-    })!;
+    const orbital = addOrSwapShipPreset('fleet-0', 'orbital')!;
     const orbitalElement = render(orbital.id);
     const orbitalMovement = orbitalElement.querySelector(
       '[data-blueprint-stat="movement"]'
@@ -611,9 +575,7 @@ describe('ShipBlueprint', () => {
   });
 
   test('keeps recently added parts specific to each fleet', () => {
-    const defenderShip = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const defenderShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const defender = render(defenderShip.id);
     (defender.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
     (
@@ -622,9 +584,7 @@ describe('ShipBlueprint', () => {
       ) as HTMLButtonElement
     ).click();
 
-    const attackerShip = addOrSwapShipPreset('fleet-1', 'interceptor', {
-      withBlueprint: true,
-    })!;
+    const attackerShip = addOrSwapShipPreset('fleet-1', 'interceptor')!;
     const attacker = render(attackerShip.id, 'fleet-1');
 
     (attacker.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
@@ -657,12 +617,8 @@ describe('ShipBlueprint', () => {
   });
 
   test('shows fleet recent parts in every blueprint picker', () => {
-    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor', {
-      withBlueprint: true,
-    })!;
-    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser', {
-      withBlueprint: true,
-    })!;
+    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
+    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const interceptor = render(interceptorShip.id);
     const cruiser = render(cruiserShip.id);
     const recentPartIds = (element: ShipBlueprintElement) =>
@@ -703,9 +659,7 @@ describe('ShipBlueprint', () => {
 
   test('keeps drives out of starbase and orbital pickers', () => {
     setFleetFaction('fleet-0', 'terran');
-    const starbase = addOrSwapShipPreset('fleet-0', 'starbase', {
-      withBlueprint: true,
-    })!;
+    const starbase = addOrSwapShipPreset('fleet-0', 'starbase')!;
     const element = render(starbase.id);
     (element.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
 

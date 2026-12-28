@@ -21,16 +21,6 @@ import {
   MAX_FLEETS,
 } from '@ui/fleet-metadata';
 import {
-  applyControlMode,
-  applyThemePreference,
-  loadControlMode,
-  loadThemePreference,
-  saveControlMode,
-  saveThemePreference,
-  type ControlMode,
-  type ThemePreference,
-} from '@ui/preferences';
-import {
   loadRecentBattles,
   loadSetup,
   recordRecentBattle,
@@ -53,9 +43,8 @@ import {
 } from '@ui/combat-fleets';
 
 // Results recompute automatically shortly after the last edit; the pause keeps
-// hold-to-repeat steppers from re-solving on every tick.
+// rapid quantity and part changes from re-solving on every tap.
 const AUTO_SIMULATE_DELAY_MS = 200;
-let activeControlMode: ControlMode = 'steppers';
 let combatClient: CombatClient | undefined;
 let combatRequestVersion = 0;
 let combatStatus: 'idle' | 'updating' | 'error' = 'idle';
@@ -82,7 +71,6 @@ function renderFleets() {
   state.fleets.forEach((fleet, index) => {
     const fleetElement = document.createElement('calc-fleet') as FleetElement;
     fleetElement.fleet = fleet;
-    fleetElement.controlMode = activeControlMode;
 
     if (index >= 2) {
       fleetElement.setAttribute('can-remove', 'true');
@@ -325,7 +313,6 @@ function renderLiveBar() {
     probability: number;
     className: string;
     color?: string;
-    lightColor?: string;
   }> = state.fleets.map((fleet, index) => {
     const color = fleetColor(fleet.colorId, index);
     return {
@@ -333,7 +320,6 @@ function renderLiveBar() {
       probability: results.victoryProbability[fleet.id] ?? 0,
       className: resultClassNameForFleet(index),
       color: color.color,
-      lightColor: color.lightResult,
     };
   });
   if (results.drawProbability > 0) {
@@ -342,7 +328,6 @@ function renderLiveBar() {
       probability: results.drawProbability,
       className: resultClassNameForFleet(null, true),
       color: undefined,
-      lightColor: undefined,
     });
   }
 
@@ -355,10 +340,6 @@ function renderLiveBar() {
   (verdict as HTMLElement).style.setProperty(
     '--fleet-result-source',
     leader.color ?? ''
-  );
-  (verdict as HTMLElement).style.setProperty(
-    '--fleet-result-light-source',
-    leader.lightColor ?? ''
   );
   const resultSummary = `${leader.label} ${(leader.probability * 100).toFixed(1)} percent`;
   const liveLabel = bar.querySelector('.live-label')!;
@@ -391,10 +372,6 @@ function renderLiveBar() {
       segment.className = outcome.className;
       segment.style.width = `${outcome.probability * 100}%`;
       segment.style.setProperty('--fleet-result-source', outcome.color ?? '');
-      segment.style.setProperty(
-        '--fleet-result-light-source',
-        outcome.lightColor ?? ''
-      );
       odds.appendChild(segment);
     });
 
@@ -479,48 +456,6 @@ function init(): () => void {
 
   listen(document.getElementById('add-fleet-btn')!, 'click', addFleetHandler);
   listen(document.getElementById('clear-all-btn')!, 'click', clearAll);
-
-  const controlsToggle = document.getElementById('steppers-toggle');
-  const controlsToggleButtons = Array.from(
-    controlsToggle?.querySelectorAll<HTMLButtonElement>('[data-controls]') ?? []
-  );
-  activeControlMode = loadControlMode();
-  const applyActiveControlMode = () => {
-    applyControlMode(activeControlMode);
-    controlsToggleButtons.forEach((button) => {
-      const active = button.dataset.controls === activeControlMode;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
-    });
-  };
-  const changeControlMode = (nextMode: ControlMode) => {
-    activeControlMode = nextMode;
-    saveControlMode(activeControlMode);
-    applyActiveControlMode();
-    renderFleets();
-  };
-  applyActiveControlMode();
-  controlsToggleButtons.forEach((button) => {
-    listen(button, 'click', () => {
-      const nextMode = button.dataset.controls as ControlMode;
-      if (nextMode === activeControlMode) return;
-      changeControlMode(nextMode);
-    });
-  });
-
-  const themeSelect = document.getElementById(
-    'theme-select'
-  ) as HTMLSelectElement | null;
-  const theme = loadThemePreference();
-  applyThemePreference(theme);
-  if (themeSelect) {
-    themeSelect.value = theme;
-    listen(themeSelect, 'change', () => {
-      const nextTheme = themeSelect.value as ThemePreference;
-      saveThemePreference(nextTheme);
-      applyThemePreference(nextTheme);
-    });
-  }
 
   const recentsSelect = document.getElementById(
     'recent-battles'

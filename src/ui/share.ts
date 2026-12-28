@@ -1,7 +1,5 @@
-import { type ShipConfig, type WeaponType } from '@calc/ship';
 import { formatCompactFleetComposition } from '@ui/fleet-composition';
 import {
-  getDefaultShipConfig,
   getStartingShipConfig,
   isShipPresetKey,
   matchShipPreset,
@@ -24,13 +22,8 @@ import {
   sanitizeFleetComposition,
 } from '@ui/fleet-rules';
 import {
-  MAX_STAT,
-  MIN_INITIATIVE,
-  normalizeShipConfig,
-  shipConfigsEqual,
-} from '@ui/ship-config';
-import {
   calculateBlueprint,
+  createStartingBlueprint,
   isBlueprintShipType,
   isDiscoveryPart,
   normalizeShipBlueprint,
@@ -43,92 +36,20 @@ import type {
 } from '@ui/state';
 
 // Battle setups are shared as a human-readable query string, e.g.
-//   ?v=2&d.guardian-wa=1&a.cruiser=2&a.cruiser.hull=2
-// Params are `<fleet>.<preset>=<quantity>` plus `<fleet>.<preset>.<stat>=<n>`
-// for stats that differ from the faction's operating defaults, and per-fleet flags
-// `<fleet>.ams=1` (antimatter splitter), `<fleet>.planner=dps`,
-// `<fleet>.faction=rho-indi`, and `<fleet>.color=red`. Fleet keys
-// are `d` (defender) and `a`, `a2`...`a6` (attackers). Ships whose config
-// exactly matches a preset variant (e.g. `guardian-wa`) are named as that
-// variant with no stat params. Decoding is lenient: unknown params are
-// ignored, numbers are clamped to UI limits, and fleet composition rules
-// (NPCs defend only, no mixed player/NPC fleets) are enforced.
-const LEGACY_SHARE_VERSION = '1';
-const SHARE_VERSION = '2';
-
-interface StatField {
-  key: string;
-  get: (config: Required<ShipConfig>) => number;
-  set: (config: Required<ShipConfig>, value: number) => void;
-  /** Lowest accepted value when decoding; defaults to zero. */
-  min?: number;
-}
-
-function weaponFields(
-  slot: 'cannons' | 'missiles',
-  suffix: string
-): StatField[] {
-  const weapons: WeaponType[] = ['ion', 'plasma', 'soliton', 'antimatter'];
-  return weapons.map((weapon) => ({
-    key: `${weapon}${suffix}`,
-    get: (config) => config[slot][weapon] ?? 0,
-    set: (config, value) => {
-      config[slot][weapon] = value;
-    },
-  }));
-}
-
-const STAT_FIELDS: StatField[] = [
-  {
-    key: 'hull',
-    get: (c) => c.hull,
-    set: (c, v) => {
-      c.hull = v;
-    },
-  },
-  {
-    key: 'comp',
-    get: (c) => c.computers,
-    set: (c, v) => {
-      c.computers = v;
-    },
-  },
-  {
-    key: 'shield',
-    get: (c) => c.shields,
-    set: (c, v) => {
-      c.shields = v;
-    },
-  },
-  {
-    key: 'init',
-    get: (c) => c.initiative,
-    set: (c, v) => {
-      c.initiative = v;
-    },
-    min: MIN_INITIATIVE,
-  },
-  {
-    key: 'heal',
-    get: (c) => c.heal,
-    set: (c, v) => {
-      c.heal = v;
-    },
-  },
-  {
-    key: 'rift',
-    get: (c) => c.rift,
-    set: (c, v) => {
-      c.rift = v;
-    },
-  },
-  ...weaponFields('cannons', ''),
-  ...weaponFields('missiles', '-m'),
-];
-
-const STAT_FIELDS_BY_KEY = new Map(
-  STAT_FIELDS.map((field) => [field.key, field])
-);
+//   ?v=3&d.guardian-wa=1&a.cruiser=2&a.cruiser.parts=elc-ioc-_-nus-hul-nud
+// Params are `<fleet>.<preset>=<quantity>`, plus for player ships
+// `<fleet>.<preset>.parts=<slots>` and `<fleet>.<preset>.muon=1`, and per-fleet
+// flags `<fleet>.ams=1` (antimatter splitter), `<fleet>.planner=dps`,
+// `<fleet>.faction=rho-indi`, and `<fleet>.color=red`. Fleet keys are `d`
+// (defender) and `a`, `a2`...`a6` (attackers). NPC variants (e.g.
+// `guardian-wa`) are named as presets. Decoding is lenient: unknown params are
+// ignored, missing or invalid parts fall back to the faction's starting
+// blueprint, quantities are clamped, and fleet composition rules (NPCs defend
+// only, no mixed player/NPC fleets) are enforced.
+//
+// Versions 1 and 2 carried free-form stats that can no longer be represented.
+// They are rejected rather than loaded with different odds.
+const SHARE_VERSION = '3';
 
 function fleetKey(index: number): string {
   if (index === 0) return 'd';
@@ -150,25 +71,8 @@ function encodeShip(
   params: [string, string][],
   factionId: FactionId
 ) {
-  const config = normalizeShipConfig(shipType.config);
   const preset = matchShipPreset(shipType.type, shipType.config);
-  const presetConfig = normalizeShipConfig(
-    getStartingShipConfig(preset, factionId).config
-  );
-  const exact = shipConfigsEqual(config, presetConfig);
-
   params.push([`${key}.${preset}`, String(shipType.quantity)]);
-
-  if (!exact) {
-    for (const field of STAT_FIELDS) {
-      if (field.get(config) !== field.get(presetConfig)) {
-        params.push([
-          `${key}.${preset}.${field.key}`,
-          String(field.get(config)),
-        ]);
-      }
-    }
-  }
 
   if (isBlueprintShipType(shipType.type)) {
     const blueprint = normalizeShipBlueprint(
@@ -176,13 +80,7 @@ function encodeShip(
       shipType.blueprint,
       factionId
     );
-    if (
-      blueprint &&
-      shipConfigsEqual(
-        shipType.config,
-        calculateBlueprint(shipType.type, blueprint, factionId).config
-      )
-    ) {
+    if (blueprint) {
       params.push([
         `${key}.${preset}.parts`,
         blueprint.slots.map((partId) => partId ?? '_').join('-'),
@@ -225,10 +123,6 @@ export function encodeBattleQuery(fleets: FleetState[]): string {
   return new URLSearchParams([['v', SHARE_VERSION], ...params]).toString();
 }
 
-function clampStat(value: number, min = 0): number {
-  return Math.min(MAX_STAT, Math.max(min, Math.round(value)));
-}
-
 interface FleetDraft {
   ships: Map<ShipDropdownOption, ShipTypeConfig>;
   factionId: FactionId;
@@ -244,16 +138,12 @@ function draftShip(
   draft: FleetDraft,
   preset: ShipDropdownOption,
   fleetIndex: number,
-  shipIndex: number,
-  version: string
+  shipIndex: number
 ): ShipTypeConfig | null {
   const existing = draft.ships.get(preset);
   if (existing) return existing;
 
-  const variant =
-    version === SHARE_VERSION
-      ? getStartingShipConfig(preset, draft.factionId)
-      : getDefaultShipConfig(preset);
+  const variant = getStartingShipConfig(preset, draft.factionId);
   // One entry per ship type: a second preset of the same type (e.g. `ancient`
   // and `ancient-wa`) is ignored, matching the UI's dropdown behavior.
   const typeTaken = [...draft.ships.values()].some(
@@ -273,10 +163,7 @@ function draftShip(
 
 export function parseBattleQuery(search: string): FleetState[] | null {
   const params = new URLSearchParams(search);
-  const version = params.get('v');
-  if (version !== LEGACY_SHARE_VERSION && version !== SHARE_VERSION) {
-    return null;
-  }
+  if (params.get('v') !== SHARE_VERSION) return null;
 
   const drafts = new Map<number, FleetDraft>();
   const getDraft = (index: number): FleetDraft => {
@@ -297,16 +184,14 @@ export function parseBattleQuery(search: string): FleetState[] | null {
     return draft;
   };
 
-  // Version 2 ship params are based on faction-aware defaults. Read faction
-  // metadata first so decoding is independent of query-parameter order.
-  if (version === SHARE_VERSION) {
-    for (const [key, value] of params.entries()) {
-      const parts = key.split('.');
-      if (parts.length !== 2 || parts[1] !== 'faction') continue;
-      const fleetIndex = fleetIndexFromKey(parts[0]);
-      if (fleetIndex !== null && isFactionId(value)) {
-        getDraft(fleetIndex).factionId = value;
-      }
+  // Ship params are based on faction-aware defaults. Read faction metadata
+  // first so decoding is independent of query-parameter order.
+  for (const [key, value] of params.entries()) {
+    const parts = key.split('.');
+    if (parts.length !== 2 || parts[1] !== 'faction') continue;
+    const fleetIndex = fleetIndexFromKey(parts[0]);
+    if (fleetIndex !== null && isFactionId(value)) {
+      getDraft(fleetIndex).factionId = value;
     }
   }
 
@@ -347,13 +232,7 @@ export function parseBattleQuery(search: string): FleetState[] | null {
 
     if (!isShipPresetKey(parts[1])) continue;
     const draft = getDraft(fleetIndex);
-    const ship = draftShip(
-      draft,
-      parts[1],
-      fleetIndex,
-      draft.ships.size,
-      version
-    );
+    const ship = draftShip(draft, parts[1], fleetIndex, draft.ships.size);
     if (!ship) continue;
 
     const numeric = Number(value);
@@ -377,15 +256,6 @@ export function parseBattleQuery(search: string): FleetState[] | null {
       if (value === '1') draft.blueprintMuons.add(parts[1]);
       recognized = true;
       continue;
-    }
-
-    const field = STAT_FIELDS_BY_KEY.get(parts[2]);
-    if (field && Number.isFinite(numeric)) {
-      field.set(
-        ship.config as Required<ShipConfig>,
-        clampStat(numeric, field.min)
-      );
-      recognized = true;
     }
   }
 
@@ -411,20 +281,12 @@ export function parseBattleQuery(search: string): FleetState[] | null {
       factionId
     );
     shipTypes.forEach((ship) => {
-      if (!ship.blueprint) return;
-      if (!isBlueprintShipType(ship.type)) {
-        delete ship.blueprint;
-        return;
-      }
-      const blueprint = normalizeShipBlueprint(
-        ship.type,
-        ship.blueprint,
-        factionId
-      );
-      if (!blueprint) {
-        delete ship.blueprint;
-        return;
-      }
+      if (!isBlueprintShipType(ship.type)) return;
+      // Faction reconciliation can change a structure's type, which leaves it
+      // with parts for the wrong hull.
+      const blueprint =
+        normalizeShipBlueprint(ship.type, ship.blueprint, factionId) ??
+        createStartingBlueprint(ship.type, factionId);
       ship.blueprint = blueprint;
       ship.config = calculateBlueprint(ship.type, blueprint, factionId).config;
     });
@@ -473,11 +335,6 @@ function finalizeBlueprintDrafts(drafts: Map<number, FleetDraft>) {
       }
       discoveries.forEach((partId) => usedDiscoveries.add(partId));
       ship.blueprint = blueprint;
-      ship.config = calculateBlueprint(
-        ship.type,
-        blueprint,
-        draft.factionId
-      ).config;
     }
   }
 }
