@@ -9,6 +9,7 @@ import {
   setSimulationResults,
   setFleetFaction,
 } from '@ui/state';
+import { encodeBattleQuery, parseBattleQuery } from '@ui/share';
 import { monteCarloResults } from '@ui/test-helpers';
 import { init as initApplication, setCombatClientFactoryForTests } from './app';
 import { exactDpsPlannerOverrides } from '@calc/exact-combat';
@@ -659,7 +660,7 @@ describe('App', () => {
       getStartingShipConfig('cruiser').config
     );
     const saved = localStorage.getItem('luminary:setup');
-    expect(saved).toBe('v=3&a.cruiser=1');
+    expect(saved).toStartWith('b=4');
 
     // Simulate a fresh page load with no battle in the URL. Resetting fires
     // the save subscription, so put the snapshot back before re-initializing.
@@ -673,9 +674,7 @@ describe('App', () => {
     expect(state.fleets[1].shipTypes).toHaveLength(1);
     expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
     // The restored battle also lands back in the URL for sharing.
-    expect(window.location.search).toBe(
-      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
-    );
+    expect(window.location.search).toBe(`?${saved}`);
   });
 });
 
@@ -823,27 +822,27 @@ describe('App shared battle links', () => {
     )[1];
     attackerSelector.value = 'cruiser';
     attackerSelector.dispatchEvent(new Event('change'));
-    expect(window.location.search).toBe(
-      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
-    );
+    const oneCruiser = window.location.search;
+    expect(oneCruiser).toBe(`?${encodeBattleQuery(state.fleets)}`);
 
     updateShipType(state.fleets[1].id, state.fleets[1].shipTypes[0].id, {
       quantity: 2,
     });
-    expect(window.location.search).toBe(
-      '?v=3&a.cruiser=2&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
-    );
+    expect(window.location.search).not.toBe(oneCruiser);
+    expect(
+      parseBattleQuery(window.location.search)![1].shipTypes[0]
+    ).toMatchObject({ type: ShipType.Cruiser, quantity: 2 });
 
     resetFleets();
     expect(window.location.search).toBe('');
   });
 
-  test('keeps the URL canonical after loading a shared battle', () => {
+  test('rewrites an older link to the short form after loading it', () => {
     window.history.replaceState(null, '', '/?v=3&a.cruiser=1&junk=x');
     init();
 
-    expect(window.location.search).toBe(
-      '?v=3&a.cruiser=1&a.cruiser.parts=elc-ioc-_-nus-hul-nud'
-    );
+    expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
+    expect(window.location.search).toStartWith('?b=4');
+    expect(window.location.search).toBe(`?${encodeBattleQuery(state.fleets)}`);
   });
 });

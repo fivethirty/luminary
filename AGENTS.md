@@ -14,6 +14,9 @@
   (`battle-state.ts`) and add a focused contract test.
 - Preserve share-link and stored-setup compatibility from version 3 onward. Versions 1 and 2 are
   rejected on purpose: they carried free-form stats that would now load with wrong odds.
+- Version 4 links are bit-packed in `share-code.ts`. Its tables are append-only, and new parts,
+  factions, and presets must be added there. Changing a field or a ship's starting parts needs a
+  new version.
 - A player ship's combat `config` is derived from its blueprint. Do not add direct stat editing.
 - Fleet order is meaningful: index 0 is the defender, and engagements resolve from the bottom of
   the list upward, with the upper fleet defending.

@@ -28,6 +28,12 @@ import {
   isDiscoveryPart,
   normalizeShipBlueprint,
 } from '@ui/ship-parts';
+import {
+  decodeBattleCode,
+  encodeBattleCode,
+  type CodedFleet,
+  type CodedShip,
+} from '@ui/share-code';
 import type {
   FleetState,
   PlannerType,
@@ -35,26 +41,23 @@ import type {
   SimulationResults,
 } from '@ui/state';
 
-// Battle setups are shared as a human-readable query string, e.g.
+// Battle setups are shared as `?b=4<code>`: the first character is the format
+// version and share-code.ts defines the rest.
+// Decoded setups go through the same rules as any other import: invalid parts
+// fall back to the faction's starting blueprint, quantities are clamped, and
+// fleet composition rules (NPCs defend only, no mixed player/NPC fleets) are
+// enforced.
+//
+// Version 3 links are still read. They spell the setup out, for example
 //   ?v=3&d.guardian-wa=1&a.cruiser=2&a.cruiser.parts=elc-ioc-_-nus-hul-nud
-// Params are `<fleet>.<preset>=<quantity>`, plus for player ships
-// `<fleet>.<preset>.parts=<slots>` and `<fleet>.<preset>.muon=1`, and per-fleet
-// flags `<fleet>.ams=1` (antimatter splitter), `<fleet>.planner=dps`,
-// `<fleet>.faction=rho-indi`, and `<fleet>.color=red`. Fleet keys are `d`
-// (defender) and `a`, `a2`...`a6` (attackers). NPC variants (e.g.
-// `guardian-wa`) are named as presets. Decoding is lenient: unknown params are
-// ignored, missing or invalid parts fall back to the faction's starting
-// blueprint, quantities are clamped, and fleet composition rules (NPCs defend
-// only, no mixed player/NPC fleets) are enforced.
+// with `<fleet>.<preset>=<quantity>`, `<fleet>.<preset>.parts=<slots>`,
+// `<fleet>.<preset>.muon=1`, and the per-fleet `ams`, `planner`, `faction`, and
+// `color` params. Fleet keys are `d` (defender) and `a`, `a2`...`a6`.
 //
 // Versions 1 and 2 carried free-form stats that can no longer be represented.
 // They are rejected rather than loaded with different odds.
-const SHARE_VERSION = '3';
-
-function fleetKey(index: number): string {
-  if (index === 0) return 'd';
-  return index === 1 ? 'a' : `a${index}`;
-}
+const SHARE_VERSION = '4';
+const SPELLED_OUT_VERSION = '3';
 
 function fleetIndexFromKey(key: string): number | null {
   if (key === 'd') return 0;
@@ -65,62 +68,58 @@ function fleetIndexFromKey(key: string): number | null {
   return index < MAX_FLEETS ? index : null;
 }
 
-function encodeShip(
-  key: string,
-  shipType: ShipTypeConfig,
-  params: [string, string][],
-  factionId: FactionId
-) {
-  const preset = matchShipPreset(shipType.type, shipType.config);
-  params.push([`${key}.${preset}`, String(shipType.quantity)]);
-
+function codedShip(shipType: ShipTypeConfig, factionId: FactionId): CodedShip {
+  const ship: CodedShip = {
+    preset: matchShipPreset(shipType.type, shipType.config),
+    quantity: shipType.quantity,
+  };
   if (isBlueprintShipType(shipType.type)) {
-    const blueprint = normalizeShipBlueprint(
+    ship.blueprint = normalizeShipBlueprint(
       shipType.type,
       shipType.blueprint,
       factionId
     );
-    if (blueprint) {
-      params.push([
-        `${key}.${preset}.parts`,
-        blueprint.slots.map((partId) => partId ?? '_').join('-'),
-      ]);
-      if (blueprint.muonSource) {
-        params.push([`${key}.${preset}.muon`, '1']);
-      }
-    }
   }
+  return ship;
+}
+
+function codedFleet(fleet: FleetState, index: number): CodedFleet {
+  const factionId = fleet.factionId ?? '';
+  const colorIsManual =
+    fleet.colorIsManual ??
+    (fleet.colorId !== undefined &&
+      fleet.colorId !== defaultFleetColorId(index));
+  return {
+    factionId,
+    colorId: colorIsManual ? fleet.colorId : undefined,
+    antimatterSplitter:
+      fleet.antimatterSplitter && !isNpcComposition(fleet.shipTypes),
+    plannerType: fleet.plannerType,
+    ships: fleet.shipTypes.map((ship) => codedShip(ship, factionId)),
+  };
+}
+
+function isDefaultFleet(fleet: CodedFleet): boolean {
+  return (
+    fleet.ships.length === 0 &&
+    !fleet.factionId &&
+    !fleet.colorId &&
+    !fleet.antimatterSplitter &&
+    fleet.plannerType === 'optimal'
+  );
 }
 
 // Returns the query string for a battle ('' when there is nothing to share).
 export function encodeBattleQuery(fleets: FleetState[]): string {
-  const params: [string, string][] = [];
-
-  fleets.slice(0, MAX_FLEETS).forEach((fleet, index) => {
-    const key = fleetKey(index);
-    fleet.shipTypes.forEach((shipType) =>
-      encodeShip(key, shipType, params, fleet.factionId ?? '')
-    );
-    if (fleet.antimatterSplitter && !isNpcComposition(fleet.shipTypes)) {
-      params.push([`${key}.ams`, '1']);
-    }
-    if (fleet.plannerType !== 'optimal') {
-      params.push([`${key}.planner`, fleet.plannerType]);
-    }
-    if (fleet.factionId) {
-      params.push([`${key}.faction`, fleet.factionId]);
-    }
-    const colorIsManual =
-      fleet.colorIsManual ??
-      (fleet.colorId !== undefined &&
-        fleet.colorId !== defaultFleetColorId(index));
-    if (fleet.colorId && colorIsManual) {
-      params.push([`${key}.color`, fleet.colorId]);
-    }
-  });
-
-  if (params.length === 0) return '';
-  return new URLSearchParams([['v', SHARE_VERSION], ...params]).toString();
+  const coded = fleets.slice(0, MAX_FLEETS).map(codedFleet);
+  // Untouched fleets at the end carry no information.
+  while (coded.length > 0 && isDefaultFleet(coded[coded.length - 1])) {
+    coded.pop();
+  }
+  if (coded.length === 0) return '';
+  return new URLSearchParams({
+    b: SHARE_VERSION + encodeBattleCode(coded),
+  }).toString();
 }
 
 interface FleetDraft {
@@ -130,8 +129,21 @@ interface FleetDraft {
   colorIsManual: boolean;
   antimatterSplitter: boolean;
   plannerType: PlannerType;
-  blueprintParts: Map<ShipDropdownOption, string>;
+  blueprintParts: Map<ShipDropdownOption, (string | null)[]>;
   blueprintMuons: Set<ShipDropdownOption>;
+}
+
+function createDraft(): FleetDraft {
+  return {
+    ships: new Map(),
+    factionId: '',
+    colorId: undefined,
+    colorIsManual: false,
+    antimatterSplitter: false,
+    plannerType: 'optimal',
+    blueprintParts: new Map(),
+    blueprintMuons: new Set(),
+  };
 }
 
 function draftShip(
@@ -161,24 +173,57 @@ function draftShip(
   return ship;
 }
 
+function setDraftQuantity(ship: ShipTypeConfig, quantity: number) {
+  ship.quantity = Math.min(
+    SHIP_QUANTITY_LIMITS[ship.type],
+    Math.max(1, Math.round(quantity))
+  );
+}
+
 export function parseBattleQuery(search: string): FleetState[] | null {
   const params = new URLSearchParams(search);
-  if (params.get('v') !== SHARE_VERSION) return null;
+  const versionedCode = params.get('b');
+  if (versionedCode !== null) {
+    return versionedCode.startsWith(SHARE_VERSION)
+      ? parseBattleCode(versionedCode.slice(SHARE_VERSION.length))
+      : null;
+  }
+  return params.get('v') === SPELLED_OUT_VERSION
+    ? parseSpelledOutBattle(params)
+    : null;
+}
 
+function parseBattleCode(code: string): FleetState[] | null {
+  const fleets = decodeBattleCode(code);
+  if (!fleets || fleets.length === 0) return null;
+
+  const drafts = new Map<number, FleetDraft>();
+  fleets.forEach((fleet, fleetIndex) => {
+    const draft = createDraft();
+    draft.factionId = fleet.factionId;
+    draft.colorId = fleet.colorId;
+    draft.colorIsManual = fleet.colorId !== undefined;
+    draft.antimatterSplitter = fleet.antimatterSplitter;
+    draft.plannerType = fleet.plannerType;
+    fleet.ships.forEach(({ preset, quantity, blueprint }, shipIndex) => {
+      const ship = draftShip(draft, preset, fleetIndex, shipIndex);
+      if (!ship) return;
+      setDraftQuantity(ship, quantity);
+      if (!blueprint) return;
+      draft.blueprintParts.set(preset, blueprint.slots);
+      if (blueprint.muonSource) draft.blueprintMuons.add(preset);
+    });
+    drafts.set(fleetIndex, draft);
+  });
+  return buildFleets(drafts);
+}
+
+function parseSpelledOutBattle(params: URLSearchParams): FleetState[] | null {
   const drafts = new Map<number, FleetDraft>();
   const getDraft = (index: number): FleetDraft => {
     let draft = drafts.get(index);
     if (!draft) {
-      draft = {
-        ships: new Map(),
-        factionId: '',
-        colorId: undefined,
-        colorIsManual: false,
-        antimatterSplitter: false,
-        plannerType: 'optimal',
-        blueprintParts: new Map(),
-        blueprintMuons: new Set(),
-      };
+      draft = createDraft();
       drafts.set(index, draft);
     }
     return draft;
@@ -238,17 +283,15 @@ export function parseBattleQuery(search: string): FleetState[] | null {
     const numeric = Number(value);
     if (parts.length === 2) {
       recognized = true;
-      if (Number.isFinite(numeric)) {
-        ship.quantity = Math.min(
-          SHIP_QUANTITY_LIMITS[ship.type],
-          Math.max(1, Math.round(numeric))
-        );
-      }
+      if (Number.isFinite(numeric)) setDraftQuantity(ship, numeric);
       continue;
     }
 
     if (parts[2] === 'parts') {
-      draft.blueprintParts.set(parts[1], value);
+      draft.blueprintParts.set(
+        parts[1],
+        value.split('-').map((partId) => (partId === '_' ? null : partId))
+      );
       recognized = true;
       continue;
     }
@@ -259,8 +302,11 @@ export function parseBattleQuery(search: string): FleetState[] | null {
     }
   }
 
-  if (!recognized) return null;
+  return recognized ? buildFleets(drafts) : null;
+}
 
+// Applies faction, role, and composition rules to decoded drafts.
+function buildFleets(drafts: Map<number, FleetDraft>): FleetState[] {
   finalizeBlueprintDrafts(drafts);
 
   const fleetCount = Math.max(2, ...[...drafts.keys()].map((i) => i + 1));
@@ -308,11 +354,8 @@ function finalizeBlueprintDrafts(drafts: Map<number, FleetDraft>) {
   for (const draft of drafts.values()) {
     const usedDiscoveries = new Set<string>();
     for (const [preset, ship] of draft.ships) {
-      const encoded = draft.blueprintParts.get(preset);
-      if (!encoded || !isBlueprintShipType(ship.type)) continue;
-      const slots = encoded
-        .split('-')
-        .map((partId) => (partId === '_' ? null : partId));
+      const slots = draft.blueprintParts.get(preset);
+      if (!slots || !isBlueprintShipType(ship.type)) continue;
       const blueprint = normalizeShipBlueprint(
         ship.type,
         {
