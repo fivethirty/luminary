@@ -279,9 +279,6 @@ interface AddOrSwapShipPresetOptions {
   // NPC pill pickers increment a matching layout; ordinary selectors only add
   // or replace a layout.
   incrementMatching?: boolean;
-  // Ship-tile mode creates a source blueprint in the same transaction as the
-  // row, so URL/storage listeners never observe mismatched parts and stats.
-  withBlueprint?: boolean;
 }
 
 /**
@@ -315,7 +312,7 @@ export function addOrSwapShipPreset(
     } else {
       existing.config = cloneShipConfig(variant.config);
       delete existing.blueprint;
-      if (options.withBlueprint && isBlueprintShipType(existing.type)) {
+      if (isBlueprintShipType(existing.type)) {
         existing.blueprint = createStartingBlueprint(
           existing.type,
           fleet.factionId
@@ -341,7 +338,7 @@ export function addOrSwapShipPreset(
     : getCachedShipType(fleet.id, variant.type);
   let blueprint = cached?.blueprint;
   let config = cached?.config ?? variant.config;
-  if (options.withBlueprint && isBlueprintShipType(variant.type)) {
+  if (isBlueprintShipType(variant.type)) {
     blueprint ??= createStartingBlueprint(variant.type, fleet.factionId);
     config = calculateBlueprint(
       variant.type,
@@ -364,7 +361,6 @@ export function addOrSwapShipPreset(
 
 interface ShipTypeUpdates {
   quantity?: number;
-  config?: Partial<ShipConfig>;
 }
 
 export function updateShipType(
@@ -377,11 +373,6 @@ export function updateShipType(
   if (ship) {
     if (updates.quantity !== undefined) {
       ship.quantity = clampShipQuantity(ship.type, updates.quantity);
-    }
-    if (updates.config !== undefined) {
-      ship.config = cloneShipConfig(updates.config);
-      // A free-form stat edit is a one-way conversion out of tile data.
-      delete ship.blueprint;
     }
     enforceAutomaticFleetColors();
     notifyFleetsChanged();
@@ -546,42 +537,6 @@ export function resetShipBlueprint(fleetId: string, shipId: string): boolean {
   return true;
 }
 
-export function ensureShipBlueprint(
-  fleetId: string,
-  shipId: string,
-  force = false
-): boolean {
-  const fleet = getFleetById(fleetId);
-  const ship = fleet.shipTypes.find((candidate) => candidate.id === shipId);
-  if (!ship || !isBlueprintShipType(ship.type)) return false;
-  const normalized = normalizeShipBlueprint(
-    ship.type,
-    ship.blueprint,
-    fleet.factionId
-  );
-  if (normalized) return true;
-
-  const preset = presetKeysForType(ship.type)[0];
-  const previousDefault = preset
-    ? getStartingShipConfig(preset, fleet.factionId).config
-    : undefined;
-  if (
-    !force &&
-    previousDefault &&
-    !shipConfigsEqual(ship.config, previousDefault)
-  ) {
-    return false;
-  }
-  ship.blueprint = createStartingBlueprint(ship.type, fleet.factionId);
-  ship.config = calculateBlueprint(
-    ship.type,
-    ship.blueprint,
-    fleet.factionId
-  ).config;
-  notifyFleetsChanged();
-  return true;
-}
-
 export function resetFleets() {
   state.fleets = DEFAULT_FLEETS.map((f) => ({ ...f, shipTypes: [] }));
   state.sectorPopulation = DEFAULT_SECTOR_POPULATION;
@@ -662,9 +617,7 @@ export function setFleetFaction(fleetId: string, factionId: FactionId) {
         ship.blueprint,
         factionId
       ).config;
-      continue;
     }
-    migrateDefaultBlueprint(ship, previousFactionId, factionId);
   }
   for (const [rawType, cached] of Object.entries(
     state.cachedShipTypes[fleet.id] ?? {}
@@ -691,8 +644,6 @@ export function setFleetFaction(fleetId: string, factionId: FactionId) {
         cachedShip.blueprint,
         factionId
       ).config;
-    } else {
-      migrateDefaultBlueprint(cachedShip, previousFactionId, factionId);
     }
     cached.config = cachedShip.config;
     cached.blueprint = cachedShip.blueprint;
@@ -716,9 +667,10 @@ function shipBlueprintsEqual(a: ShipBlueprint, b: ShipBlueprint): boolean {
   );
 }
 
+// Every player ship owns a blueprint, and its combat stats derive from it.
 function reconcileFleetBlueprints(fleet: FleetState) {
   for (const ship of fleet.shipTypes) {
-    if (!ship.blueprint || !isBlueprintShipType(ship.type)) continue;
+    if (!isBlueprintShipType(ship.type)) continue;
     const normalized = normalizeShipBlueprint(
       ship.type,
       ship.blueprint,
@@ -744,21 +696,6 @@ function removeFactionInvalidShipTypes(fleet: FleetState) {
   const invalidIds = new Set(invalid.map((ship) => ship.id));
   invalid.forEach((ship) => cacheShipType(fleet.id, ship));
   fleet.shipTypes = fleet.shipTypes.filter((ship) => !invalidIds.has(ship.id));
-}
-
-function migrateDefaultBlueprint(
-  ship: Pick<ShipTypeConfig, 'type' | 'config'>,
-  previousFactionId: FactionId | undefined,
-  factionId: FactionId
-) {
-  const preset = presetKeysForType(ship.type)[0];
-  if (!preset) return;
-  const previousDefault = getStartingShipConfig(
-    preset,
-    previousFactionId
-  ).config;
-  if (!shipConfigsEqual(ship.config, previousDefault)) return;
-  ship.config = getStartingShipConfig(preset, factionId).config;
 }
 
 export function setFleetColor(fleetId: string, colorId: FleetColorId) {

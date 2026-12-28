@@ -1,9 +1,13 @@
 import { test, expect, beforeEach, describe } from 'bun:test';
 import './index';
 import type { FleetElement } from './index';
-import { state, resetFleets, removeShipType } from '@ui/state';
+import {
+  state,
+  resetFleets,
+  removeShipType,
+  replaceBlueprintPart,
+} from '@ui/state';
 import { ShipType } from '@calc/ship';
-import { getStartingShipConfig } from '@ui/ship-presets';
 
 describe('Fleet', () => {
   beforeEach(() => {
@@ -207,15 +211,14 @@ describe('Fleet', () => {
     expect(state.fleets[0].shipTypes.length).toBe(1);
     expect(state.fleets[0].shipTypes[0].type).toBe(ShipType.Interceptor);
 
-    const shipElements = element.querySelectorAll('calc-ship-type');
+    const shipElements = element.querySelectorAll('calc-ship-blueprint');
     expect(shipElements.length).toBe(1);
     expect(shipSelector.value).toBe('');
   });
 
-  test('uses blueprint editors for players and tile artwork for NPCs in Ship tiles mode', () => {
+  test('uses blueprint editors for players and tile artwork for NPCs', () => {
     const player = document.createElement('calc-fleet') as FleetElement;
     player.fleet = state.fleets[0];
-    player.controlMode = 'ships';
     document.body.appendChild(player);
     const shipSelect = player.querySelector(
       '.ship-selector'
@@ -236,81 +239,14 @@ describe('Fleet', () => {
     });
     const npc = document.createElement('calc-fleet') as FleetElement;
     npc.fleet = state.fleets[0];
-    npc.controlMode = 'ships';
     document.body.appendChild(npc);
     const ancient = npc.querySelector('calc-ship-type') as HTMLElement;
     expect(ancient).not.toBeNull();
     expect(ancient.classList.contains('ship-blueprint-card')).toBe(false);
-    expect(
-      (ancient.querySelector('.stats') as HTMLElement).dataset.layout
-    ).toBe('compact');
     expect(npc.querySelector('calc-ship-blueprint')).toBeNull();
     expect(
       (ancient.querySelector('.ship-tile-image') as HTMLImageElement).src
     ).toContain('ai-anc');
-    expect((ancient.querySelector('.ship-tile') as HTMLElement).hidden).toBe(
-      false
-    );
-    expect((ancient.querySelector('.stats') as HTMLElement).hidden).toBe(true);
-  });
-
-  test('keeps imported aggregate ships as editable stat rows in Ship tiles mode', () => {
-    state.fleets[0].shipTypes.push({
-      id: 'stats-interceptor',
-      type: ShipType.Interceptor,
-      quantity: 1,
-      config: { hull: 9 },
-    });
-    const element = document.createElement('calc-fleet') as FleetElement;
-    element.fleet = state.fleets[0];
-    element.controlMode = 'ships';
-    document.body.appendChild(element);
-
-    const stats = element.querySelector('calc-ship-type') as HTMLElement;
-    expect(stats).not.toBeNull();
-    expect(stats.classList.contains('ship-blueprint-card')).toBe(true);
-    expect((stats.querySelector('.stats') as HTMLElement).dataset.layout).toBe(
-      'card'
-    );
-    expect(element.querySelector('calc-ship-blueprint')).toBeNull();
-    expect(
-      (stats.querySelector('.stats-blueprint-offer') as HTMLElement).hidden
-    ).toBe(false);
-
-    (stats.querySelector('.start-blueprint-btn') as HTMLButtonElement).click();
-    expect(state.fleets[0].shipTypes[0].blueprint).toBeDefined();
-    expect(element.querySelector('calc-ship-type')).toBeNull();
-    expect(
-      element
-        .querySelector('calc-ship-blueprint')
-        ?.classList.contains('ship-blueprint-card')
-    ).toBe(true);
-  });
-
-  test('shows the starting blueprint for matching aggregate stats without a warning', () => {
-    state.fleets[0].factionId = 'orion';
-    state.fleets[0].shipTypes.push({
-      id: 'starting-interceptor',
-      type: ShipType.Interceptor,
-      quantity: 1,
-      config: getStartingShipConfig('interceptor', 'orion').config,
-    });
-    expect(state.fleets[0].shipTypes[0].blueprint).toBeUndefined();
-
-    const element = document.createElement('calc-fleet') as FleetElement;
-    element.fleet = state.fleets[0];
-    element.controlMode = 'ships';
-    document.body.appendChild(element);
-
-    expect(element.querySelector('calc-ship-type')).toBeNull();
-    expect(element.querySelector('calc-ship-blueprint')).not.toBeNull();
-    expect(element.querySelector('.ship-representation-notice')).toBeNull();
-    expect(state.fleets[0].shipTypes[0].blueprint?.slots).toEqual([
-      'nus',
-      'ioc',
-      'gas',
-      'nud',
-    ]);
   });
 
   test('renders add ship as an empty command selection', () => {
@@ -488,11 +424,8 @@ describe('Fleet', () => {
     addShip(element, 'dreadnought');
     const dreadnought = state.fleets[0].shipTypes[0];
     dreadnought.quantity = 2;
-    dreadnought.config = {
-      hull: 4,
-      computers: 2,
-      cannons: { plasma: 1 },
-    };
+    replaceBlueprintPart(state.fleets[0].id, dreadnought.id, 0, 'plc');
+    const { blueprint, config } = dreadnought;
     removeShipType(state.fleets[0].id, dreadnought.id);
 
     addShip(element, 'cruiser');
@@ -504,11 +437,9 @@ describe('Fleet', () => {
     )!;
     expect(restored.type).toBe(ShipType.Dreadnought);
     expect(restored.quantity).toBe(2);
-    expect(restored.config).toEqual({
-      hull: 4,
-      computers: 2,
-      cannons: { plasma: 1 },
-    });
+    expect(restored.blueprint?.slots[0]).toBe('plc');
+    expect(restored.blueprint).toEqual(blueprint!);
+    expect(restored.config).toEqual(config);
   });
 
   const plannerSelect = (element: FleetElement): HTMLSelectElement =>
@@ -747,7 +678,7 @@ describe('Fleet', () => {
     expect(state.fleets[0].shipTypes.map((st) => st.type)).toEqual([
       ShipType.Cruiser,
     ]);
-    expect(element.querySelectorAll('calc-ship-type').length).toBe(1);
+    expect(element.querySelectorAll('calc-ship-blueprint').length).toBe(1);
   });
 
   test('adding an NPC ship evicts a different NPC type', () => {

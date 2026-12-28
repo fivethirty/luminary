@@ -20,13 +20,13 @@ import {
   setSectorPopulation,
   setSimulationResults,
   onFleetsChanged,
-  ensureShipBlueprint,
   findBlueprintPartUse,
   replaceBlueprintPart,
   resetShipBlueprint,
   setBlueprintMuonSource,
   toggleAntimatterSplitter,
 } from './state';
+import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
 import { monteCarloResults } from './test-helpers';
 import { ShipType, type ShipConfig } from '@calc/ship';
 
@@ -240,21 +240,17 @@ describe('State', () => {
     });
 
     test('restores a cached single-variant player ship', () => {
-      addShipType(
-        'fleet-0',
-        ShipType.Cruiser,
-        { hull: 3, cannons: { plasma: 1 } },
-        3
-      );
+      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
+      updateShipType('fleet-0', cruiser.id, { quantity: 3 });
+      replaceBlueprintPart('fleet-0', cruiser.id, 1, 'plc');
+      const { blueprint, config } = cruiser;
       addOrSwapShipPreset('fleet-0', 'ancient');
 
       const restored = addOrSwapShipPreset('fleet-0', 'cruiser')!;
 
       expect(restored.quantity).toBe(3);
-      expect(restored.config).toEqual({
-        hull: 3,
-        cannons: { plasma: 1 },
-      });
+      expect(restored.blueprint).toEqual(blueprint!);
+      expect(restored.config).toEqual(config);
     });
 
     test('increments a matching NPC pill and swaps variants in place', () => {
@@ -281,47 +277,41 @@ describe('State', () => {
   });
 
   describe('updateShipType', () => {
-    test('updates ship properties', () => {
+    test('updates the quantity within its component limit', () => {
       const ship = addShipType('fleet-0', ShipType.Interceptor);
 
-      updateShipType('fleet-0', ship.id, {
-        quantity: 5,
-        config: { hull: 2 },
-      });
-
+      updateShipType('fleet-0', ship.id, { quantity: 5 });
       expect(ship.quantity).toBe(5);
-      expect(ship.config).toEqual({ hull: 2 });
+
+      updateShipType('fleet-0', ship.id, { quantity: 99 });
+      expect(ship.quantity).toBe(8);
     });
 
-    test('preserves identity and type and takes ownership of config updates', () => {
-      const ship = addShipType('fleet-0', ShipType.Interceptor);
-      const config: Partial<ShipConfig> = {
-        hull: 2,
-        cannons: { ion: 1 },
-      };
+    test('only applies quantity from an update', () => {
+      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
+      const { id, blueprint, config } = ship;
       const unsafeUpdates = {
         id: 'replacement-id',
         type: ShipType.Ancient,
         quantity: 3,
-        config,
+        config: { hull: 9 },
       };
 
       updateShipType('fleet-0', ship.id, unsafeUpdates);
-      config.hull = 9;
-      config.cannons!.ion = 9;
 
-      expect(ship.id).not.toBe('replacement-id');
-      expect(ship.type).toBe(ShipType.Interceptor);
-      expect(ship.quantity).toBe(3);
-      expect(ship.config).toEqual({ hull: 2, cannons: { ion: 1 } });
+      expect(ship).toEqual({
+        id,
+        type: ShipType.Interceptor,
+        quantity: 3,
+        blueprint,
+        config,
+      });
     });
   });
 
   describe('ship blueprints', () => {
     test('adds a tile-backed ship and derives stats in the same transaction', () => {
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser', {
-        withBlueprint: true,
-      })!;
+      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
 
       expect(cruiser.blueprint?.slots).toEqual([
         'elc',
@@ -340,9 +330,7 @@ describe('State', () => {
     });
 
     test('replacing a tile re-derives config and notifies once', () => {
-      const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
       let changes = 0;
       const unsubscribe = onFleetsChanged(() => changes++);
 
@@ -356,9 +344,7 @@ describe('State', () => {
     });
 
     test('installs repeatable homebrew parts and derives their initiative changes', () => {
-      const ship = addOrSwapShipPreset('fleet-0', 'cruiser', {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
 
       expect(replaceBlueprintPart('fleet-0', ship.id, 1, 'imhmod')).toBe(true);
       expect(replaceBlueprintPart('fleet-0', ship.id, 2, 'phsmod')).toBe(true);
@@ -380,9 +366,7 @@ describe('State', () => {
     });
 
     test('does not clear a starting part', () => {
-      const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
 
       expect(replaceBlueprintPart('fleet-0', ship.id, 1, null)).toBe(false);
       expect(ship.blueprint?.slots[1]).toBe('ioc');
@@ -393,9 +377,7 @@ describe('State', () => {
 
     test('does not install parts in Planta blocked slots', () => {
       setFleetFaction('fleet-0', 'planta');
-      const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
 
       expect(ship.blueprint?.slots).toEqual(['nus', 'ioc', 'nud', null]);
       expect(replaceBlueprintPart('fleet-0', ship.id, 3, 'hul')).toBe(false);
@@ -403,12 +385,8 @@ describe('State', () => {
     });
 
     test('keeps each discovery and Muon Source unique within a fleet', () => {
-      const interceptor = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser', {
-        withBlueprint: true,
-      })!;
+      const interceptor = addOrSwapShipPreset('fleet-0', 'interceptor')!;
+      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
       expect(replaceBlueprintPart('fleet-0', interceptor.id, 2, 'shh')).toBe(
         true
       );
@@ -425,9 +403,7 @@ describe('State', () => {
 
     test('resets a ship to its faction-aware starting blueprint once', () => {
       setFleetFaction('fleet-0', 'planta');
-      const ship = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
       replaceBlueprintPart('fleet-0', ship.id, 0, 'anc');
       setBlueprintMuonSource('fleet-0', ship.id, true);
       let changes = 0;
@@ -446,39 +422,14 @@ describe('State', () => {
       unsubscribe();
     });
 
-    test('free-form stats detach only the edited ship from its blueprint', () => {
-      const interceptor = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser', {
-        withBlueprint: true,
-      })!;
-      updateShipType('fleet-0', interceptor.id, { config: { hull: 9 } });
-      expect(interceptor.blueprint).toBeUndefined();
-      expect(cruiser.blueprint).toBeDefined();
-      expect(cruiser.config.computers).toBe(1);
-    });
-
-    test('does not guess parts for custom stats unless reset is explicit', () => {
-      const ship = addShipType('fleet-0', ShipType.Interceptor, { hull: 8 });
-      expect(ensureShipBlueprint('fleet-0', ship.id)).toBe(false);
-      expect(ensureShipBlueprint('fleet-0', ship.id, true)).toBe(true);
-      expect(ship.blueprint?.slots).toHaveLength(4);
-      expect(ship.config.hull).toBe(0);
-    });
-
     test('migrates untouched faction tiles but preserves customized slots', () => {
-      const untouched = addOrSwapShipPreset('fleet-0', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const untouched = addOrSwapShipPreset('fleet-0', 'interceptor')!;
       setFleetFaction('fleet-0', 'orion');
       expect(untouched.blueprint?.slots[2]).toBe('gas');
       expect(untouched.config).toMatchObject({ initiative: 4, shields: 1 });
 
       setFleetFaction('fleet-1', 'terran');
-      const custom = addOrSwapShipPreset('fleet-1', 'interceptor', {
-        withBlueprint: true,
-      })!;
+      const custom = addOrSwapShipPreset('fleet-1', 'interceptor')!;
       replaceBlueprintPart('fleet-1', custom.id, 2, 'hul');
       setFleetFaction('fleet-1', 'orion');
       expect(custom.blueprint?.slots[2]).toBe('hul');
@@ -488,9 +439,7 @@ describe('State', () => {
 
     test('resets tile geometry when faction conversion changes structure type', () => {
       setFleetFaction('fleet-0', 'terran');
-      const structure = addOrSwapShipPreset('fleet-0', 'starbase', {
-        withBlueprint: true,
-      })!;
+      const structure = addOrSwapShipPreset('fleet-0', 'starbase')!;
 
       setFleetFaction('fleet-0', 'exiles');
 
@@ -548,11 +497,16 @@ describe('State', () => {
 
       expect(state.fleets[0].shipTypes).toHaveLength(3);
       expect(state.fleets[0].shipTypes[0]).not.toBe(first);
+      // Loose stats are not a setup: the row gets its starting blueprint.
       expect(state.fleets[0].shipTypes[0]).toEqual({
         id: 'imported-1',
         type: ShipType.Interceptor,
         quantity: 8,
-        config: { hull: 1, cannons: { ion: 1 } },
+        blueprint: createStartingBlueprint(ShipType.Interceptor),
+        config: calculateBlueprint(
+          ShipType.Interceptor,
+          createStartingBlueprint(ShipType.Interceptor)
+        ).config,
       });
       expect(state.fleets[0].shipTypes.map((ship) => ship.quantity)).toEqual([
         8, 1, 1,
@@ -672,30 +626,26 @@ describe('State', () => {
 
     test('preserves a customized cached blueprint when faction changes', () => {
       const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-      updateShipType('fleet-1', interceptor.id, {
-        config: { ...interceptor.config, hull: 2 },
-      });
+      replaceBlueprintPart('fleet-1', interceptor.id, 2, 'hul');
       removeShipType('fleet-1', interceptor.id);
 
       setFleetFaction('fleet-1', 'orion');
       const restored = addOrSwapShipPreset('fleet-1', 'interceptor')!;
 
-      expect(restored.config.hull).toBe(2);
+      expect(restored.config.hull).toBe(1);
       expect(restored.config.shields).toBe(0);
-      expect(restored.config.initiative).toBe(3);
+      expect(restored.config.initiative).toBe(4);
     });
 
     test('preserves a customized blueprint when faction changes', () => {
       const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-      updateShipType('fleet-1', interceptor.id, {
-        config: { ...interceptor.config, hull: 2 },
-      });
+      replaceBlueprintPart('fleet-1', interceptor.id, 2, 'hul');
 
       setFleetFaction('fleet-1', 'orion');
 
-      expect(interceptor.config.hull).toBe(2);
+      expect(interceptor.config.hull).toBe(1);
       expect(interceptor.config.shields).toBe(0);
-      expect(interceptor.config.initiative).toBe(3);
+      expect(interceptor.config.initiative).toBe(4);
     });
 
     test('swaps board colors when another fleet already uses the selected color', () => {

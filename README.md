@@ -24,12 +24,6 @@ If the pinned Bun version is already on your `PATH`, the `mise exec --` prefix i
 
 The app will be available at http://localhost:3000
 
-## Architecture
-
-See [docs/architecture.md](docs/architecture.md) for application and engine ownership, exact-solver
-semantics, intentional model differences, and focused validation commands. Performance strategy
-and measurement policy live in [docs/performance.md](docs/performance.md).
-
 ## Bugs
 
 Please report any bugs using the
