@@ -63,11 +63,33 @@ function battle(): FleetState[] {
 }
 
 describe('encodeBattleQuery', () => {
-  test('produces a human-readable query', () => {
-    expect(encodeBattleQuery(battle())).toBe(
-      'v=3&d.guardian=1&a.cruiser=2&a.cruiser.parts=elc-ioc-_-nus-hul-nud' +
-        '&a.ams=1&a.planner=dps'
+  test('produces a short URL-safe query', () => {
+    const query = encodeBattleQuery(battle());
+    expect(query).toMatch(/^b=4[\w-]+$/);
+    expect(query.length).toBeLessThan(20);
+  });
+
+  test('stays short for a seven-fleet battle with every slot changed', () => {
+    const slots = ['anc', 'anc', 'anc', 'anc', 'zes', 'seh', 'seh', 'trd'];
+    const fleets = Array.from({ length: 7 }, (_, index) =>
+      fleet({
+        id: `fleet-${index}`,
+        shipTypes: [
+          {
+            id: `ship-${index}`,
+            type: ShipType.Dreadnought,
+            quantity: 2,
+            blueprint: { slots, muonSource: true },
+            config: {},
+          },
+        ],
+      })
     );
+    const query = encodeBattleQuery(fleets);
+    expect(query.length).toBeLessThan(110);
+    expect(
+      parseBattleQuery(query)!.map((entry) => entry.shipTypes[0].blueprint)
+    ).toEqual(fleets.map(() => ({ slots, muonSource: true })));
   });
 
   test('names an NPC variant when the config matches it exactly', () => {
@@ -82,8 +104,8 @@ describe('encodeBattleQuery', () => {
       cannons: { ion: 0, plasma: 2, soliton: 0, antimatter: 0 },
       missiles: { ion: 0, plasma: 0, soliton: 0, antimatter: 0 },
     };
-    expect(encodeBattleQuery(fleets)).toContain('d.guardian-wa=1');
-    expect(encodeBattleQuery(fleets)).not.toContain('d.guardian-wa.');
+    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    expect(battleLabel(decoded)).toBe('Guardian (WA) vs 2× Cruiser');
   });
 
   test('round-trips NPC targeting for player fleets', () => {
@@ -91,7 +113,6 @@ describe('encodeBattleQuery', () => {
     fleets[1].plannerType = 'npc';
 
     const query = encodeBattleQuery(fleets);
-    expect(query).toContain('a.planner=npc');
     expect(parseBattleQuery(query)?.[1].plannerType).toBe('npc');
   });
 
@@ -99,7 +120,7 @@ describe('encodeBattleQuery', () => {
     expect(encodeBattleQuery([fleet(), fleet({ id: 'fleet-1' })])).toBe('');
   });
 
-  test('uses a2..a4 keys for additional attackers', () => {
+  test('round-trips additional attackers', () => {
     const fleets = battle();
     fleets.push(
       fleet({
@@ -115,19 +136,25 @@ describe('encodeBattleQuery', () => {
         ],
       })
     );
-    expect(encodeBattleQuery(fleets)).toContain('a2.interceptor=4');
+    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    expect(decoded[2].shipTypes[0]).toMatchObject({
+      type: ShipType.Interceptor,
+      quantity: 4,
+    });
   });
 
-  test('encodes faction and non-default board colors', () => {
+  test('round-trips faction and non-default board colors', () => {
     const fleets = battle();
     fleets[0].factionId = 'terran';
     fleets[1].factionId = 'rho-indi';
     fleets[1].colorId = 'red';
 
-    const query = encodeBattleQuery(fleets);
-    expect(query).toContain('d.faction=terran');
-    expect(query).toContain('a.faction=rho-indi');
-    expect(query).toContain('a.color=red');
+    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    expect(decoded.map((entry) => entry.factionId)).toEqual([
+      'terran',
+      'rho-indi',
+    ]);
+    expect(decoded[1].colorId).toBe('red');
   });
 
   test('persists a manually selected color even when it matches the positional default', () => {
@@ -136,7 +163,6 @@ describe('encodeBattleQuery', () => {
     fleets[1].colorIsManual = true;
 
     const query = encodeBattleQuery(fleets);
-    expect(query).toContain('a.color=blue');
     expect(parseBattleQuery(query)?.[1].colorIsManual).toBe(true);
   });
 
@@ -160,7 +186,6 @@ describe('encodeBattleQuery', () => {
     }
 
     const query = encodeBattleQuery(fleets);
-    expect(query).toContain('a6.interceptor=1');
     expect(parseBattleQuery(query)).toHaveLength(7);
   });
 
@@ -177,9 +202,6 @@ describe('encodeBattleQuery', () => {
     };
 
     const query = encodeBattleQuery(fleets);
-    expect(query).toContain(
-      'a.cruiser.parts=elc-ioc-_-nus-hul-nud&a.cruiser.muon=1'
-    );
     const decoded = parseBattleQuery(query)![1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
@@ -201,7 +223,6 @@ describe('encodeBattleQuery', () => {
     };
 
     const query = encodeBattleQuery(fleets);
-    expect(query).toContain('a.cruiser.parts=elc-imhmod-phsmod-nus-hul-nud');
     const decoded = parseBattleQuery(query)![1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
@@ -218,12 +239,14 @@ describe('encodeBattleQuery', () => {
 describe('parseBattleQuery', () => {
   test('drops the Antimatter Splitter from NPC fleets', () => {
     const decoded = parseBattleQuery(
-      '?v=3&d.guardian-adv=3&d.ams=1&a.interceptor=3&a.ams=1'
+      '?v=3&d.guardian-adv=1&d.ams=1&a.interceptor=3&a.ams=1'
     )!;
 
     expect(decoded[0].antimatterSplitter).toBe(false);
     expect(decoded[1].antimatterSplitter).toBe(true);
-    expect(encodeBattleQuery(decoded)).not.toContain('d.ams');
+    expect(
+      parseBattleQuery(encodeBattleQuery(decoded))![0].antimatterSplitter
+    ).toBe(false);
   });
 
   test('round-trips a battle', () => {
@@ -249,7 +272,7 @@ describe('parseBattleQuery', () => {
   });
 
   test('expands a preset variant into its full config', () => {
-    const decoded = parseBattleQuery('v=3&d.ancient-adv=3&a.cruiser=1')!;
+    const decoded = parseBattleQuery('v=3&d.ancient-adv=2&a.cruiser=1')!;
     expect(decoded[0].shipTypes[0].type).toBe(ShipType.Ancient);
     expect(decoded[0].shipTypes[0].quantity).toBe(2);
     expect(decoded[0].shipTypes[0].config.hull).toBe(2);
@@ -262,9 +285,9 @@ describe('parseBattleQuery', () => {
     expect(decoded[0].shipTypes[0].quantity).toBe(1);
   });
 
-  test('requires the current version', () => {
+  test('requires a supported version', () => {
     expect(parseBattleQuery('d.guardian=1')).toBeNull();
-    expect(parseBattleQuery('v=4&d.guardian=1')).toBeNull();
+    expect(parseBattleQuery('v=5&d.guardian=1')).toBeNull();
     // Older links carried free-form stats that would load with wrong odds.
     expect(parseBattleQuery('v=1&d.guardian=1')).toBeNull();
     expect(parseBattleQuery('v=2&a.cruiser=1&a.cruiser.hull=9')).toBeNull();
@@ -277,6 +300,31 @@ describe('parseBattleQuery', () => {
 
     expect(factionFirst[1].shipTypes[0].config).toEqual(expected);
     expect(factionLast[1].shipTypes[0].config).toEqual(expected);
+  });
+
+  test('version 3 links survive being rewritten as version 4', () => {
+    for (const query of [
+      'v=3&d.guardian-wa=1&a.cruiser=2&a.planner=dps',
+      'v=3&d.gcds-adv=1&a.interceptor=8&a.faction=planta&a.ams=1',
+      'v=3&d.orbital=1&d.faction=exiles&a.dreadnought=2&a.faction=orion' +
+        '&a.dreadnought.parts=glc-plc-anc-gas-tas-imh-seh-fud',
+      'v=3&d.starbase=3&d.starbase.parts=poc-shh-socan-hul-imhmod' +
+        '&d.starbase.muon=1&a3.interceptor=1&a3.color=black',
+    ]) {
+      const decoded = parseBattleQuery(query)!;
+      const rewritten = encodeBattleQuery(decoded);
+      expect(rewritten).toStartWith('b=4');
+      expect(parseBattleQuery(rewritten)).toEqual(decoded);
+    }
+  });
+
+  test('rejects a missing or damaged code', () => {
+    const query = encodeBattleQuery(battle());
+    expect(parseBattleQuery('b=')).toBeNull();
+    expect(parseBattleQuery('b=4')).toBeNull();
+    expect(parseBattleQuery(query.replace('b=4', 'b=5'))).toBeNull();
+    expect(parseBattleQuery(query.slice(0, -1))).toBeNull();
+    expect(parseBattleQuery(`${query}AA`)).toBeNull();
   });
 
   test('returns null when nothing battle-related is present', () => {
@@ -470,7 +518,7 @@ describe('battleUrl', () => {
   test('builds a full URL from the current location', () => {
     const url = battleUrl(battle());
     expect(url.startsWith(window.location.origin)).toBe(true);
-    expect(url).toContain('?v=3&d.guardian=1&a.cruiser=2');
+    expect(url).toContain(`?${encodeBattleQuery(battle())}`);
   });
 });
 

@@ -58,12 +58,18 @@ type ActiveRequest = {
 export class BrowserCombatClient implements CombatClient {
   private nextRequestId = 0;
   private worker?: Worker;
+  // Browsers report a worker script that cannot load either by throwing from
+  // the constructor or through a later error event. A worker that errors before
+  // any worker has answered is taken as the second case.
+  private workerHasAnswered = false;
+  private workerUnavailable = false;
   private active?: ActiveRequest;
   private calibration: SolverCalibration = DEFAULT_CALIBRATION;
   private readonly inlineFallback = new InlineCombatClient();
 
   run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult> {
     this.cancel();
+    if (this.workerUnavailable) return this.inlineFallback.run(fleets);
 
     let worker: Worker;
     try {
@@ -86,6 +92,7 @@ export class BrowserCombatClient implements CombatClient {
       worker.onmessage = (event: MessageEvent<CombatWorkerResponse>) => {
         if (event.data.requestId !== requestId) return;
         settle();
+        this.workerHasAnswered = true;
         if (event.data.type === 'result') {
           this.calibration = event.data.result.diagnostics.calibration;
           resolve(event.data.result);
@@ -95,8 +102,14 @@ export class BrowserCombatClient implements CombatClient {
       };
       worker.onerror = (event) => {
         event.preventDefault();
+        if (this.active?.requestId !== requestId) return;
         settle();
         this.discardWorker();
+        if (!this.workerHasAnswered) {
+          this.workerUnavailable = true;
+          resolve(this.inlineFallback.run(fleets));
+          return;
+        }
         reject(new Error(event.message || 'Combat worker failed'));
       };
 
