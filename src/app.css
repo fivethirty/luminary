@@ -139,21 +139,6 @@ h4 {
   gap: var(--space-md);
 }
 
-.controls {
-  margin: var(--space-lg) 0;
-  display: flex;
-  gap: var(--space-md);
-  align-items: center;
-}
-
-.controls:has(> #recent-battles-control[hidden]) {
-  display: none;
-}
-
-#recent-battles-control {
-  width: min(100%, 36rem);
-}
-
 @media (max-width: 40rem) {
   body {
     padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-right, 0))
@@ -166,10 +151,6 @@ h4 {
 
   .fleets-section {
     margin-bottom: var(--space-lg);
-  }
-
-  #recent-battles-control {
-    width: 100%;
   }
 
   .add-fleet-row {
