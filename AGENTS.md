@@ -1,12 +1,7 @@
 # Luminary Agent Guide
 
-This file is a routing index. Read [docs/architecture.md](docs/architecture.md) for ownership and
-combat contracts, and [docs/performance.md](docs/performance.md) before changing solver strategy,
-caps, fallbacks, or performance-sensitive code.
-
-Read [docs/ui-system.md](docs/ui-system.md) before creating or restyling UI. Reuse its interaction
-contracts, tokens, and primitives; do not copy production styles from the ship-builder proposal
-study.
+This file is a routing index. Before creating or restyling UI, reuse the tokens and primitives in
+`src/ui/styles/`.
 
 ## Runtime
 
@@ -39,7 +34,7 @@ study.
 - Preserve the state invariant that each fleet has one row/configuration per ship type.
 - Reuse a control only when its interaction contract matches. NPC preset pickers are commands
   that add, increment, or swap ships; they are intentionally not ordinary value selects.
-- Record new approximations or intentional mutable/exact differences in the architecture docs.
+- Record new approximations or intentional mutable/exact differences in a comment beside the code.
 
 ## Validation
 
@@ -53,5 +48,4 @@ study.
 - Cross-module completion: `bun run check` (includes the production build). Use `bun run build`
   alone for a focused asset/build check.
 
-Use the narrowest command while iterating. Do not commit benchmark output; the performance guide
-explains which benchmark assets should persist.
+Use the narrowest command while iterating. Do not commit benchmark output.
