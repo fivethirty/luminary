@@ -1,9 +1,7 @@
-import { formatCompactFleetComposition } from '@ui/fleet-composition';
 import {
   getStartingShipConfig,
   isShipPresetKey,
   matchShipPreset,
-  SHIP_ABBREVIATIONS,
   SHIP_NAMES,
   SHIP_QUANTITY_LIMITS,
   type ShipDropdownOption,
@@ -389,19 +387,7 @@ export function battleUrl(fleets: FleetState[]): string {
   return query ? `${base}?${query}` : base;
 }
 
-function fleetLineup(fleet: FleetState, short = false): string {
-  if (short) {
-    const composition: Record<string, number> = {};
-    const abbreviations: Record<string, string> = {};
-    for (const shipType of fleet.shipTypes) {
-      composition[shipType.type] =
-        (composition[shipType.type] ?? 0) + shipType.quantity;
-      abbreviations[shipType.type] =
-        SHIP_ABBREVIATIONS[matchShipPreset(shipType.type, shipType.config)];
-    }
-    return formatCompactFleetComposition(composition, abbreviations);
-  }
-
+function fleetLineup(fleet: FleetState): string {
   if (fleet.shipTypes.length === 0) return 'Empty fleet';
   return fleet.shipTypes
     .map((shipType) => {
@@ -410,13 +396,6 @@ function fleetLineup(fleet: FleetState, short = false): string {
       return `${shipType.quantity}× ${name}`;
     })
     .join(', ');
-}
-
-// A compact one-line description of the matchup, e.g. "2× Cruiser vs Guardian".
-// NPC variants are tagged in both forms ("Guardian (WA)" / "Guard (WA)");
-// `short` also single-letters player hulls for tight spaces.
-export function battleLabel(fleets: FleetState[], short = false): string {
-  return fleets.map((fleet) => fleetLineup(fleet, short)).join(' vs ');
 }
 
 function formatCount(count: number): string {
@@ -486,7 +465,7 @@ export function formatChatReport(
   }
   lines.push(methodSummary(results));
 
-  const matchup = fleets.map((fleet) => fleetLineup(fleet)).join('  vs  ');
+  const matchup = fleets.map(fleetLineup).join('  vs  ');
   const report = `⚔ ${matchup}\n\`\`\`\n${lines.join('\n')}\n\`\`\``;
   return url ? `${report}\n${url}` : report;
 }

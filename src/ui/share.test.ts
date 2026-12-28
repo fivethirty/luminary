@@ -5,12 +5,11 @@ import {
   encodeBattleQuery,
   parseBattleQuery,
   battleUrl,
-  battleLabel,
   formatChatReport,
 } from './share';
 import { exactResults, monteCarloResults } from './test-helpers';
 import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
-import { getStartingShipConfig } from './ship-presets';
+import { getStartingShipConfig, matchShipPreset } from './ship-presets';
 
 function fleet(overrides: Partial<FleetState> = {}): FleetState {
   return {
@@ -105,7 +104,8 @@ describe('encodeBattleQuery', () => {
       missiles: { ion: 0, plasma: 0, soliton: 0, antimatter: 0 },
     };
     const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
-    expect(battleLabel(decoded)).toBe('Guardian (WA) vs 2× Cruiser');
+    const [guardian] = decoded[0].shipTypes;
+    expect(matchShipPreset(guardian.type, guardian.config)).toBe('guardian-wa');
   });
 
   test('round-trips NPC targeting for player fleets', () => {
@@ -445,72 +445,6 @@ describe('parseBattleQuery', () => {
     expect(driveOnStructure[0].shipTypes[0].blueprint).toEqual(
       createStartingBlueprint(ShipType.Starbase)
     );
-  });
-});
-
-describe('battleLabel', () => {
-  test('uses full ship names by default', () => {
-    expect(battleLabel(battle())).toBe('Guardian vs 2× Cruiser');
-  });
-
-  test('short uses single-letter player hulls and named NPCs', () => {
-    expect(battleLabel(battle(), true)).toBe('Guard vs 2C');
-  });
-
-  test('short uses the surviving-fleet composition format', () => {
-    const fleets = battle();
-    fleets[1].shipTypes.push(
-      {
-        id: 'ship-3',
-        type: ShipType.Interceptor,
-        quantity: 2,
-        config: { initiative: 3 },
-      },
-      {
-        id: 'ship-4',
-        type: ShipType.Dreadnought,
-        quantity: 1,
-        config: { initiative: 1 },
-      }
-    );
-
-    expect(battleLabel(fleets, true)).toBe('Guard vs D,2C,2I');
-  });
-
-  test('tags NPC variants by their preset in both forms', () => {
-    const fleets = battle();
-    // A stock Guardian (WA): matches the guardian-wa preset exactly.
-    fleets[0].shipTypes[0].config = {
-      hull: 3,
-      computers: 1,
-      shields: 1,
-      initiative: 2,
-      heal: 0,
-      rift: 0,
-      cannons: { ion: 0, plasma: 2, soliton: 0, antimatter: 0 },
-      missiles: { ion: 0, plasma: 0, soliton: 0, antimatter: 0 },
-    };
-    expect(battleLabel(fleets)).toBe('Guardian (WA) vs 2× Cruiser');
-    expect(battleLabel(fleets, true)).toBe('Guard (WA) vs 2C');
-  });
-
-  test('abbreviates every fleet in a multi-fleet matchup', () => {
-    const fleets = battle();
-    fleets.push(
-      fleet({
-        id: 'fleet-2',
-        name: 'Attacker 2',
-        shipTypes: [
-          {
-            id: 'ship-3',
-            type: ShipType.Dreadnought,
-            quantity: 2,
-            config: {},
-          },
-        ],
-      })
-    );
-    expect(battleLabel(fleets, true)).toBe('Guard vs 2C vs 2D');
   });
 });
 

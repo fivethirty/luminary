@@ -777,31 +777,6 @@ describe('App shared battle links', () => {
     expect(state.simulationResults).toBeNull();
   });
 
-  test('records simulated battles in the recents picker', async () => {
-    window.history.replaceState(null, '', `/${SHARED_QUERY}`);
-    init();
-    await settle();
-
-    const select = document.getElementById(
-      'recent-battles'
-    ) as HTMLSelectElement;
-    expect(document.getElementById('recent-battles-control')?.hidden).toBe(
-      false
-    );
-    const options = Array.from(select.querySelectorAll('option'));
-    expect(options).toHaveLength(1);
-    expect(options[0].value).not.toBe('');
-    expect(options[0].textContent).toBe('3I vs 2C');
-    expect(select.selectedIndex).toBe(-1);
-
-    // Picking a recent battle loads it.
-    resetFleets();
-    select.value = options[0].value;
-    select.dispatchEvent(new Event('change'));
-    expect(state.fleets[0].shipTypes[0].type).toBe(ShipType.Interceptor);
-    expect(state.fleets[0].shipTypes[0].quantity).toBe(3);
-  });
-
   test('ignores an unrelated or malformed query', () => {
     window.history.replaceState(null, '', '/?utm_source=discord');
     init();

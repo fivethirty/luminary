@@ -325,8 +325,8 @@ export const SHIP_NAMES: Record<ShipDropdownOption, string> = {
   'gcds-wa': 'GCDS (WA)',
 };
 
-// Short ship names for space-constrained UI (e.g. the recent battles picker on
-// mobile). Player hulls get a single letter; NPCs an abbreviated name with the
+// Short ship names for space-constrained UI (e.g. the surviving-fleet
+// table). Player hulls get a single letter; NPCs an abbreviated name with the
 // same "(A)"/"(WA)" variant tag as the full names.
 export const SHIP_ABBREVIATIONS: Record<ShipDropdownOption, string> = {
   interceptor: 'I',
