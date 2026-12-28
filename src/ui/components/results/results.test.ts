@@ -136,12 +136,6 @@ describe('Results', () => {
     expect(
       attackerSegment.style.getPropertyValue('--fleet-result-source')
     ).toBe('#2f6fb7');
-    expect(
-      attackerSegment.style.getPropertyValue('--fleet-result-light-source')
-    ).toBe('#155fa0');
-    expect(
-      attackerSegment.style.getPropertyValue('--fleet-result-light-soft-source')
-    ).toBe('#dceafb');
   });
 
   test('displays draw probability when present', () => {

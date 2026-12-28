@@ -276,38 +276,6 @@ button:hover:not(:disabled) {
   outline-offset: var(--focus-ring-width);
 }
 
-.ui-segmented-control {
-  display: inline-flex;
-  align-items: center;
-  gap: 0;
-  padding: var(--space-2xs);
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.ui-segmented-control > button {
-  min-height: var(--control-height-compact);
-  padding: var(--control-padding-block) var(--control-padding-inline);
-  border: 0;
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ui-segmented-control > button:hover:not(:disabled) {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-primary);
-}
-
-.ui-segmented-control > button.active,
-.ui-segmented-control > button.active:hover:not(:disabled) {
-  background: var(--color-info);
-  color: var(--color-on-accent);
-}
-
 .ui-label {
   color: var(--color-text-muted);
   font-size: var(--label-font-size);
@@ -351,23 +319,6 @@ button:hover:not(:disabled) {
   background: var(--surface-inset);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-}
-
-.ui-warning {
-  border: 1px solid
-    color-mix(in srgb, var(--color-warning) 55%, var(--color-border));
-  border-inline-start: var(--space-xs) solid var(--color-warning);
-  border-radius: var(--radius-sm);
-  background: color-mix(
-    in srgb,
-    var(--color-warning) 12%,
-    var(--color-bg-secondary)
-  );
-  color: var(--color-warning);
-}
-
-.ui-warning strong {
-  color: inherit;
 }
 
 .ui-cluster {

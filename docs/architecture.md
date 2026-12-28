@@ -99,8 +99,7 @@ composition root between those layers.
   and unique derived fleet-name data. They do not own browser state.
 - `ui/share.ts`: the versioned query codec plus share/report formatting. Decoding is lenient about
   unknown input but delegates fleet legality and config comparison to the UI-domain helpers.
-- `ui/storage.ts` and `ui/preferences.ts`: fail-soft browser persistence adapters. Stored battle
-  setups use the share query as their single serialized format.
+- `ui/storage.ts`: the fail-soft browser persistence adapter. Stored battle setups use the share query as their single serialized format.
 - `ui/components/*`: custom-element rendering and interaction. Each component keeps its template,
   styles, and focused tests together and delegates durable mutations to `ui/state.ts`.
 - `ui/styles/tokens.css` and `ui/styles/primitives.css`: the production design-token and reusable
@@ -131,30 +130,25 @@ faction-aware operating blueprint.
 
 These rules apply at the state boundary, not only in visible controls. The URL decoder applies the
 same pure sanitization so shared links, restored setups, and direct state commands cannot drift.
-Share decoding must remain backward-compatible for supported versions; storage is not a second
+Share decoding must remain backward-compatible from version 3 onward; storage is not a second
 battle format. Preset add, swap, and repeat-increment behavior goes through the atomic
 `addOrSwapShipPreset` state command so configuration caching and notifications occur once.
 
-Player ship rows may additionally own a slot-ordered `blueprint`. While it exists, the row's
-combat `config` is a derived mirror of its parts, Muon Source checkbox, and faction/chassis
-bonuses. Tile mutations update both values in one state command. Removing a replacement part
-restores that slot's faction-aware starting part; a starting part cannot itself be removed.
-Faction-blocked slots remain unavailable. Control mode is only a local view preference except that
-Ship tiles mode may rehydrate an absent canonical blueprint when the
-aggregate config exactly matches its faction-aware starting stats. A direct aggregate-stat edit
-deletes only that ship's blueprint after the stat UI explains the one-way transition. Other
-aggregate configs cannot be reverse-engineered reliably; in Ship tiles mode those rows retain their
-editable stats and offer an explicit replacement with the canonical starting blueprint. Ships
-added from the Ship tiles picker have known provenance and start with a blueprint immediately.
-Planta's faction-specific unavailable blueprint slots remain empty through rendering, mutation,
-import normalization, and stat derivation.
+Every player ship row owns a slot-ordered `blueprint`, and its combat `config` is a derived mirror
+of its parts, Muon Source checkbox, and faction/chassis bonuses. There is no free-form stat editor.
+Tile mutations update both values in one state command. Removing a replacement part restores that
+slot's faction-aware starting part; a starting part cannot itself be removed. Imported rows with a
+missing or invalid blueprint receive the faction's starting one. Planta's faction-specific
+unavailable blueprint slots remain empty through rendering, mutation, import normalization, and stat
+derivation. NPC rows have no blueprint: their `config` comes from the selected preset and they render
+as fixed tile artwork.
 
-Version-1 share links remain backward compatible and continue to decode omitted stats against their
-legacy preset baseline. Version 2 encodes aggregate stats against faction-aware operating defaults,
-and adds fixed-order `.parts` plus optional `.muon` metadata. Decoding accepts tile metadata only
-when the complete slot list is valid, then derives combat stats after faction parsing; malformed
-metadata falls back to the version's aggregate stats. Standard and technology parts are repeatable.
-Discovery parts, including Muon Source, are unique within one fleet's blueprint set.
+Share links use version 3, which encodes ship quantities, fixed-order `.parts`, and optional `.muon`
+metadata. Decoding accepts a complete, valid slot list and otherwise uses the starting blueprint,
+then derives combat stats after faction parsing. Versions 1 and 2 carried aggregate stats that can no
+longer be represented, so they are rejected instead of loading with different odds; the same applies
+to stored setups and recent battles. Standard and technology parts are repeatable. Discovery parts,
+including Muon Source, are unique within one fleet's blueprint set.
 
 Engine result maps use `FleetState.id` as identity even though the engine field is historically
 named `Fleet.name`. Visible faction/role names are derived presentation and must not be used as

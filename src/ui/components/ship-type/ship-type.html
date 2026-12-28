@@ -1,13 +1,6 @@
 <div class="ship-type">
   <header class="ui-cluster">
     <span class="ship-type-name ui-text-strong"></span>
-    <button
-      class="ship-clear-btn clear-stats-btn ui-button ui-button--quiet ui-button--compact ui-push-end"
-      type="button"
-      hidden
-    >
-      Clear
-    </button>
     <div class="quantity">
       <calc-selector></calc-selector>
     </div>
@@ -19,53 +12,7 @@
       ×
     </button>
   </header>
-  <div
-    class="ship-representation-notice blueprint-backed-notice ui-warning"
-    role="alert"
-    hidden
-  >
-    <strong>⚠ Blueprint will be lost on edit</strong>
-  </div>
-  <div
-    class="ship-representation-notice stats-blueprint-offer ui-warning"
-    role="alert"
-    hidden
-  >
-    <strong>⚠ Stats only</strong>
-    <button
-      class="start-blueprint-btn ui-button ui-button--compact"
-      type="button"
-      aria-label="Replace stats with the standard ship blueprint"
-    >
-      Use blueprint
-    </button>
-  </div>
-  <div class="ship-tile" hidden>
+  <div class="ship-tile">
     <img class="ship-tile-image" alt="" />
-  </div>
-  <div class="stats">
-    <div class="stat-group stat-group-core" role="group">
-      <div class="stat-group-title ui-eyebrow">Systems</div>
-      <calc-stat-cube data-stat="hull"></calc-stat-cube>
-      <calc-stat-cube data-stat="computer"></calc-stat-cube>
-      <calc-stat-cube data-stat="shield"></calc-stat-cube>
-      <calc-stat-cube data-stat="initiative"></calc-stat-cube>
-      <calc-stat-cube data-stat="heal"></calc-stat-cube>
-    </div>
-    <div class="stat-group stat-group-weapons" role="group">
-      <div class="stat-group-title ui-eyebrow">Cannons</div>
-      <calc-stat-cube data-stat="ion-cannon"></calc-stat-cube>
-      <calc-stat-cube data-stat="plasma-cannon"></calc-stat-cube>
-      <calc-stat-cube data-stat="soliton-cannon"></calc-stat-cube>
-      <calc-stat-cube data-stat="antimatter-cannon"></calc-stat-cube>
-      <calc-stat-cube data-stat="rift-cannon"></calc-stat-cube>
-    </div>
-    <div class="stat-group stat-group-missiles" role="group">
-      <div class="stat-group-title ui-eyebrow">Missiles</div>
-      <calc-stat-cube data-stat="ion-missile"></calc-stat-cube>
-      <calc-stat-cube data-stat="plasma-missile"></calc-stat-cube>
-      <calc-stat-cube data-stat="soliton-missile"></calc-stat-cube>
-      <calc-stat-cube data-stat="antimatter-missile"></calc-stat-cube>
-    </div>
   </div>
 </div>

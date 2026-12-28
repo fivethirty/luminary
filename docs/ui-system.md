@@ -5,7 +5,7 @@ changes visually consistent without erasing meaningful interaction differences.
 
 The production application uses a small CSS library rather than a component framework:
 
-- `src/ui/styles/tokens.css`: theme palettes, spacing, typography, radii, motion, control sizes,
+- `src/ui/styles/tokens.css`: the dark palette, spacing, typography, radii, motion, control sizes,
   and reusable semantic values.
 - `src/ui/styles/primitives.css`: controls, variants, labels, panels, dialogs, disclosures, and
   small layout primitives.
@@ -21,32 +21,27 @@ The July 2026 review found the following repeated production patterns:
 
 | Pattern | Previous implementations | Shared contract |
 | --- | --- | --- |
-| Standard controls | theme, faction, planner, population, search, action buttons | `.ui-input`, `.ui-select`, `.ui-button` |
+| Standard controls | faction, planner, population, search, action buttons | `.ui-input`, `.ui-select`, `.ui-button` |
 | Button variants | default, clear/reset, danger, copy-link accent, square icon actions | `.ui-button--*`, `.ui-icon-button` |
 | Select-backed commands | recent battle, add ship, NPC layout pills | `.ui-command-select` plus visual modifiers and `.ui-native-overlay-select` |
-| Segmented choices | control-mode switch | `.ui-segmented-control` |
 | Containers | fleet/results cards and impact/survivor panels | `.ui-card`, `.ui-card__header`, `.ui-panel` |
-| Warnings | destructive-edit and incomplete-representation notices | `.ui-warning` |
 | Dialog structure | fleet settings and part finder | `.ui-dialog`, `.ui-dialog__surface`, `.ui-dialog__header` |
-| Repeated typography | preference labels, field labels, section eyebrows | `.ui-label`, `.ui-eyebrow`, `.ui-text-strong` |
+| Repeated typography | field labels, section eyebrows | `.ui-label`, `.ui-eyebrow`, `.ui-text-strong` |
 | Disclosure affordance | detailed results and part buckets | `.ui-disclosure-summary` |
 | Inline alignment | component headers | `.ui-cluster`, with a local `--ui-cluster-gap` when necessary |
 
-The extraction also removed a duplicated ship-clear stylesheet. Reset actions now use the same
-quiet compact button contract in both ship representations.
+The extraction also removed a duplicated ship-clear stylesheet. Reset actions use the quiet compact
+button contract.
 
 The visual similarity between two controls is not, by itself, a reason to merge their behavior:
 
-- A standard select owns a persistent value. Theme, faction, damage planner, and sector population
+- A standard select owns a persistent value. Faction, damage planner, and sector population
   use `.ui-select`.
 - A command select performs an action and clears its native selection. Recent battles, add-ship,
   and NPC presets use `.ui-command-select`.
 - NPC preset pills retain their add/increment/swap behavior. They share the native overlay and
   focus treatment, not a state-select component.
-- `calc-selector` changes a bounded quantity with two buttons. `calc-stat-cube` is an editable
-  spinbutton with signs, defaults, keyboard arrows, and press-and-hold behavior. Its floor is
-  zero unless `min` lowers it (initiative, which homebrew parts can push negative). They share
-  sizing tokens but remain separate components.
+- `calc-selector` changes a bounded quantity with two buttons.
 - Blueprint slots and part tiles are artwork-aligned, domain-specific controls. Their geometry
   belongs in the blueprint component, while their colors, focus, and typography use shared tokens.
 
@@ -115,9 +110,6 @@ The only command-select modifiers are currently:
 - `.ui-card` is the outer bordered application surface.
 - `.ui-card__header` owns a card header's inset and divider.
 - `.ui-panel` is a padded inset surface nested inside a larger card.
-- `.ui-warning` supplies the shared warning border, surface, and semantic color. The component
-  owns its padding and layout, includes a non-color warning indicator, and uses `role="alert"` only
-  when the warning is revealed in response to UI state.
 - `.ui-cluster` is an inline flex row with centered items and a token gap.
 - `.ui-push-end` consumes remaining inline space. It is intended for one item inside a cluster.
 
@@ -137,7 +129,7 @@ chevron, and rotation; component styles may supply section padding and colors.
 
 Use the spacing scale for layout:
 
-- `--space-2xs`: internal hairline/segmented insets.
+- `--space-2xs`: internal hairline insets.
 - `--space-xs`: dense related items.
 - `--space-sm`: normal control and row gaps.
 - `--space-md`: panel padding and separated groups.
@@ -145,7 +137,7 @@ Use the spacing scale for layout:
 
 Use semantic control tokens instead of reconstructing padding:
 
-- `--control-height-compact`: icon, quiet, pill, and segmented controls.
+- `--control-height-compact`: icon, quiet, and pill controls.
 - `--control-height`: normal buttons, selects, and inputs.
 - `--control-height-touch`: primary fields/actions in full-screen interaction surfaces.
 - `--control-padding-*`: shared control insets.
@@ -172,8 +164,8 @@ Use this sequence for every UI change:
 6. **Check input methods.** Verify keyboard operation, touch targets, coarse pointers, and that
    focus is visible. Never remove an outline without an equally visible replacement on the same
    interaction.
-7. **Check responsive ownership.** Start at 360–390px, then the canonical 40rem, 48rem, 64rem,
-   and 80rem boundaries. Avoid a new breakpoint; `src/ui/breakpoints.test.ts` enforces the scale.
+7. **Check responsive ownership.** Start at 360–390px, then the canonical 40rem, 48rem, and
+   64rem boundaries. Avoid a new breakpoint; `src/ui/breakpoints.test.ts` enforces the scale.
 8. **Test the contract.** Component tests should assert behavior and accessible state. Avoid
    snapshotting incidental class order unless class composition is the contract under test.
 9. **Validate the application.** Run the nearest component test while iterating, then
@@ -196,7 +188,7 @@ Before a UI change is complete, verify:
 - Selected navigation uses `aria-current`; toggles use `aria-pressed`.
 - Color is not the only carrier of state.
 - Motion has a reduced-motion path.
-- Light and dark themes preserve contrast and do not rely on hard-coded production colors.
+- The dark-only palette preserves contrast and production colors come from tokens.
 - Empty, hidden, disabled, invalid, pending, and populated states are all deliberate.
 
 ## Additional Concerns and Follow-up

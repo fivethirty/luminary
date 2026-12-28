@@ -42,15 +42,10 @@ function fleets(attackerQuantity: number): FleetState[] {
   ];
 }
 
-function fleetsWithAttackerHull(hull: number): FleetState[] {
-  const result = fleets(2);
-  result[1].shipTypes[0].config = { initiative: 2, hull };
-  return result;
-}
-
-function fleetsWithAttackerBlueprint(): FleetState[] {
+function fleetsWithAttackerBlueprint(cannon = 'ioc'): FleetState[] {
   const result = fleets(2);
   const blueprint = createStartingBlueprint(ShipType.Cruiser);
+  blueprint.slots[1] = cannon;
   result[1].shipTypes[0].blueprint = blueprint;
   result[1].shipTypes[0].config = calculateBlueprint(
     ShipType.Cruiser,
@@ -143,13 +138,13 @@ describe('recent battles', () => {
     expect(recents[1].label).toBe('Guardian vs Cruiser');
   });
 
-  test('stat edits to the same composition update the newest entry after the merge window', () => {
-    recordRecentBattle(fleetsWithAttackerHull(1), T0);
-    recordRecentBattle(fleetsWithAttackerHull(2), LATER);
+  test('part edits to the same composition update the newest entry after the merge window', () => {
+    recordRecentBattle(fleetsWithAttackerBlueprint(), T0);
+    recordRecentBattle(fleetsWithAttackerBlueprint('plc'), LATER);
 
     const recents = loadRecentBattles();
     expect(recents).toHaveLength(1);
-    expect(recents[0].query).toContain('a.cruiser.hull=2');
+    expect(recents[0].query).toContain('a.cruiser.parts=elc-plc-_-nus-hul-nud');
   });
 
   test('re-simulating an identical battle never duplicates it', () => {
@@ -168,6 +163,19 @@ describe('recent battles', () => {
       recordRecentBattle(fleets((i % 4) + 1), T0 + i * 300_000);
     }
     expect(loadRecentBattles().length).toBeLessThanOrEqual(8);
+  });
+
+  test('drops entries saved in an unsupported share format', () => {
+    localStorage.setItem(
+      'luminary:recents',
+      JSON.stringify([
+        { query: 'v=2&a.cruiser=1', label: 'Old', updatedAt: T0 },
+        { query: 'v=3&a.cruiser=1', label: 'Current', updatedAt: T0 },
+      ])
+    );
+    expect(loadRecentBattles().map((recent) => recent.label)).toEqual([
+      'Current',
+    ]);
   });
 
   test('corrupt recents read as empty', () => {

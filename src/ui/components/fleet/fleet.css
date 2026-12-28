@@ -14,34 +14,6 @@
   border-left: 0.25rem solid var(--fleet-accent, var(--color-border-strong));
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .fleet.ui-card {
-    --fleet-accent: color-mix(
-      in srgb,
-      var(--fleet-accent-source, var(--color-border-strong)) 72%,
-      var(--color-text-primary)
-    );
-    --fleet-accent-soft: color-mix(
-      in srgb,
-      var(--fleet-accent-source, var(--color-border-strong)) 14%,
-      var(--color-bg-secondary)
-    );
-  }
-}
-
-:root[data-theme='light'] .fleet.ui-card {
-  --fleet-accent: color-mix(
-    in srgb,
-    var(--fleet-accent-source, var(--color-border-strong)) 72%,
-    var(--color-text-primary)
-  );
-  --fleet-accent-soft: color-mix(
-    in srgb,
-    var(--fleet-accent-source, var(--color-border-strong)) 14%,
-    var(--color-bg-secondary)
-  );
-}
-
 .fleet-defender {
   --fleet-accent: var(--color-defender);
   --fleet-accent-soft: var(--color-defender-soft);
@@ -190,7 +162,7 @@
   );
 }
 
-.ship-blueprint-card > :is(.ship-blueprint, .ship-type) {
+.ship-blueprint-card > .ship-blueprint {
   height: 100%;
   margin: 0;
   border: 0;
