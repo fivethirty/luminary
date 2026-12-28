@@ -13,19 +13,14 @@ import {
   setSimulationResults,
 } from '@ui/state';
 import type { SurvivorDistributionEntry } from '@ui/state';
-import { battleLabel, encodeBattleQuery, parseBattleQuery } from '@ui/share';
+import { encodeBattleQuery, parseBattleQuery } from '@ui/share';
 import {
   deriveFleetNames,
   deriveShortFleetNames,
   fleetColor,
   MAX_FLEETS,
 } from '@ui/fleet-metadata';
-import {
-  loadRecentBattles,
-  loadSetup,
-  recordRecentBattle,
-  saveSetup,
-} from '@ui/storage';
+import { loadSetup, saveSetup } from '@ui/storage';
 import { resultClassNameForFleet } from '@ui/result-presentation';
 import {
   calculateMaterialLosses,
@@ -204,7 +199,7 @@ async function simulate(requestVersion: number) {
     const result = await combatClient!.run(fleetInputs);
     if (requestVersion !== combatRequestVersion) return;
     applySimulationResult(result, fleetInputs);
-    afterSimulate();
+    renderResults();
     setCombatStatus('idle');
   } catch (error) {
     if (
@@ -274,12 +269,6 @@ function applySimulationResult(
       iterations: result.iterations ?? 0,
     });
   }
-}
-
-function afterSimulate() {
-  recordRecentBattle(state.fleets);
-  refreshRecentsPicker();
-  renderResults();
 }
 
 function renderResults() {
@@ -378,30 +367,6 @@ function renderLiveBar() {
   bar.hidden = false;
 }
 
-// The recent-battles dropdown: settled battles from this session, most recent
-// first. Hidden until there is something to pick.
-function refreshRecentsPicker() {
-  const select = document.getElementById(
-    'recent-battles'
-  ) as HTMLSelectElement | null;
-  const control = document.getElementById('recent-battles-control');
-  if (!select) return;
-
-  const recents = loadRecentBattles();
-  if (control) control.hidden = recents.length === 0;
-  select.innerHTML = '';
-
-  // Keep this compact summary consistent with the surviving-fleet table.
-  recents.forEach((recent) => {
-    const option = document.createElement('option');
-    option.value = recent.query;
-    const fleets = parseBattleQuery(recent.query);
-    option.textContent = fleets ? battleLabel(fleets, true) : recent.label;
-    select.appendChild(option);
-  });
-  select.selectedIndex = -1;
-}
-
 function handleRouteChange() {
   const path = window.location.pathname;
   const homeContent = document.getElementById('home-content');
@@ -457,19 +422,6 @@ function init(): () => void {
   listen(document.getElementById('add-fleet-btn')!, 'click', addFleetHandler);
   listen(document.getElementById('clear-all-btn')!, 'click', clearAll);
 
-  const recentsSelect = document.getElementById(
-    'recent-battles'
-  ) as HTMLSelectElement | null;
-  if (recentsSelect) {
-    listen(recentsSelect, 'change', () => {
-      const fleets = parseBattleQuery(recentsSelect.value);
-      recentsSelect.selectedIndex = -1;
-      if (!fleets) return;
-      replaceFleets(fleets);
-      renderFleets();
-    });
-  }
-
   // Tapping the live bar jumps to the full report.
   const liveBar = document.getElementById('live-bar');
   if (liveBar) {
@@ -507,7 +459,6 @@ function init(): () => void {
     renderFleets();
   }
 
-  refreshRecentsPicker();
   handleRouteChange();
   listen(window, 'popstate', handleRouteChange);
 

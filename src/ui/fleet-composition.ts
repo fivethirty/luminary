@@ -27,8 +27,7 @@ function compositionShipOrder(type: string): number {
 }
 
 export function formatCompactFleetComposition(
-  composition: Readonly<Record<string, number>> | undefined,
-  abbreviationOverrides: Readonly<Record<string, string>> = {}
+  composition: Readonly<Record<string, number>> | undefined
 ): string {
   if (!composition) return '—';
 
@@ -43,8 +42,7 @@ export function formatCompactFleetComposition(
 
   return entries
     .map(([type, count]) => {
-      const label =
-        abbreviationOverrides[type] ?? SHIP_TYPE_ABBREVIATIONS[type] ?? type;
+      const label = SHIP_TYPE_ABBREVIATIONS[type] ?? type;
       return count === 1 ? label : `${count}${label}`;
     })
     .join(',');
