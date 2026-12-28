@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach } from 'bun:test';
 import { ShipType } from '@calc/ship';
 import { calculateBlueprint, createStartingBlueprint } from '@ui/ship-parts';
+import { parseBattleQuery } from '@ui/share';
 import type { FleetState } from '@ui/state';
 import {
   saveSetup,
@@ -113,8 +114,9 @@ describe('recent battles', () => {
 
   test('retains blueprint provenance in a recent battle', () => {
     recordRecentBattle(fleetsWithAttackerBlueprint(), T0);
-    expect(loadRecentBattles()[0].query).toContain(
-      'a.cruiser.parts=elc-ioc-_-nus-hul-nud'
+    const [recent] = loadRecentBattles();
+    expect(parseBattleQuery(recent.query)![1].shipTypes[0].blueprint).toEqual(
+      createStartingBlueprint(ShipType.Cruiser)
     );
   });
 
@@ -144,7 +146,8 @@ describe('recent battles', () => {
 
     const recents = loadRecentBattles();
     expect(recents).toHaveLength(1);
-    expect(recents[0].query).toContain('a.cruiser.parts=elc-plc-_-nus-hul-nud');
+    const [, attacker] = parseBattleQuery(recents[0].query)!;
+    expect(attacker.shipTypes[0].blueprint?.slots[1]).toBe('plc');
   });
 
   test('re-simulating an identical battle never duplicates it', () => {
