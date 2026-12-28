@@ -30,11 +30,39 @@ This file is a routing index. Before creating or restyling UI, reuse the tokens 
 
 - `Battle` is authoritative for user-visible combat. Mirror semantic changes in the exact model
   and focused contract tests.
-- Preserve versioned share-link decoding and stored-setup compatibility.
+- Preserve share-link and stored-setup compatibility from version 3 onward. Versions 1 and 2 are
+  rejected on purpose: they carried free-form stats that would now load with wrong odds.
+- Every player ship has a blueprint, and its combat `config` is derived from those parts. Do not
+  add direct stat editing. NPC ships have no blueprint and render as fixed tiles.
+- The app is dark-only; there is no theme setting.
+- Fleet order is meaningful: index 0 is the defender, and engagements resolve from the bottom of
+  the list upward, with the upper fleet defending.
+- Key combat results by `FleetState.id` (the engine's `Fleet.name`), never by display name, which
+  can repeat.
 - Preserve the state invariant that each fleet has one row/configuration per ship type.
 - Reuse a control only when its interaction contract matches. NPC preset pickers are commands
   that add, increment, or swap ships; they are intentionally not ordinary value selects.
-- Record new approximations or intentional mutable/exact differences in a comment beside the code.
+- Record new approximations or intentional mutable/exact differences below, with a focused test.
+
+## Intentional Engine Behavior
+
+These are not bugs:
+
+- The mutable engine stops at a round cap and credits the defender. The exact model has unbounded
+  rounds and credits any remaining nontermination to the defender.
+- When a fleet's own ship types tie on initiative, both engines fire the smallest hull first. The
+  rules let the player choose; optimal targeting does not optimize that order.
+- Enlightened of Lyra's rerolls are not modeled, and Descendants of Draco are not prevented from
+  fighting Ancients.
+
+## Solver Performance
+
+- Caps, cutoffs, and fallbacks in `combat-runner.ts` and `exact-combat.ts` were tuned by
+  measurement. Run `bun run benchmark:combat` before and after changing them.
+- All interactive tiers share one deadline. Do not restart it per tier or retry an optimal solve
+  after the runner has fallen back.
+- Do not skip assignment choices because the targets are identical. How damage is split among them
+  still matters, and earlier shortcuts produced wrong optimal odds.
 
 ## Validation
 
