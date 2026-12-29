@@ -1,4 +1,4 @@
-import { runCombat } from '@calc/combat-runner';
+import { estimateCombat, solveCombat } from '@calc/combat-runner';
 import {
   type CombatWorkerRequest,
   type CombatWorkerResponse,
@@ -13,11 +13,10 @@ type WorkerScope = {
 const workerScope = globalThis as unknown as WorkerScope;
 
 workerScope.onmessage = (event) => {
-  if (event.data.type !== 'run') return;
-
-  const { requestId, fleets } = event.data;
+  const { engine, requestId, fleets } = event.data;
   try {
-    const result = runCombat(buildEngineFleets(fleets));
+    const run = engine === 'solve' ? solveCombat : estimateCombat;
+    const result = run(buildEngineFleets(fleets));
     workerScope.postMessage({
       type: 'result',
       requestId,
