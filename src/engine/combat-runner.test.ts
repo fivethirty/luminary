@@ -88,7 +88,7 @@ describe('CombatRunner', () => {
     };
 
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       deps
     ).run([fleet('defender'), fleet('attacker')]);
 
@@ -118,7 +118,7 @@ describe('CombatRunner', () => {
     const exactBudgets: number[] = [];
     const calls: string[] = [];
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -167,7 +167,7 @@ describe('CombatRunner', () => {
     const calls: string[] = [];
     const exactBudgets: number[] = [];
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -208,7 +208,7 @@ describe('CombatRunner', () => {
     let now = 0;
     const calls: string[] = [];
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -257,7 +257,7 @@ describe('CombatRunner', () => {
     let now = 0;
     const calls: string[] = [];
     const runner = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -301,7 +301,7 @@ describe('CombatRunner', () => {
   test('a timed-out optimal attempt returns the DPS result and raises the learned rate', () => {
     let now = 0;
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -369,7 +369,7 @@ describe('CombatRunner', () => {
       },
     };
     const runner = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       deps
     );
     const first = runner.run([fleet('defender'), fleet('attacker')]);
@@ -399,7 +399,7 @@ describe('CombatRunner', () => {
   test('exact work counters are reported but do not change the device factor', () => {
     let now = 0;
     const result = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         now: () => now,
         probe: () => REFERENCE_PROBE_MILLIS,
@@ -468,7 +468,7 @@ describe('CombatRunner', () => {
     ];
     const calls: DamageType[][] = [];
     const runner = new CombatRunner(
-      { maxMillis: 1_000, monteCarloReserveMillis: 200 },
+      { maxMillis: 1_000, exactMillis: 800 },
       {
         probe: () => REFERENCE_PROBE_MILLIS,
         computeExact: (attemptFleets) => {
@@ -645,6 +645,31 @@ describe('CombatRunner', () => {
     expect(result.diagnostics.fallbacks).toEqual([]);
     expect('ok' in result).toBe(false);
     expect('reason' in result).toBe(false);
+  });
+
+  test('an exact solve that overruns leaves the simulator most of the budget', () => {
+    let now = 0;
+    let deadline = 0;
+    let exactBudget = 0;
+    new CombatRunner(
+      {},
+      {
+        now: () => now,
+        probe: () => REFERENCE_PROBE_MILLIS,
+        computeExact: (_fleets, caps) => {
+          exactBudget = caps.maxMillis;
+          now += 1_500;
+          return exactResult(false, 'time budget exceeded');
+        },
+        simulate: (_fleets, iterations, options) => {
+          deadline = options.deadline!;
+          return simulationResult(iterations);
+        },
+      }
+    ).run([fleet('defender'), fleet('attacker')]);
+
+    expect(exactBudget).toBe(600);
+    expect(deadline).toBe(5_000);
   });
 
   test('does not retry an exact DPS policy that already failed', () => {

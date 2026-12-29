@@ -50,7 +50,7 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
     // Reported from the app: 8 ion missiles (+6 computers) then two soliton
     // cruisers against four identical hull-3 cruisers. A soliton hit deals 3,
     // so the best missile volley kills one cruiser and puts one point on each
-    // survivor; DPS concentration leaves the survivors needing two hits each.
+    // survivor. DPS prefers two kills when enough missiles hit.
     const ships = (type: ShipType, config: ShipConfig, count: number) =>
       Array.from({ length: count }, () => new Ship(type, config));
     const attackerCruiser: ShipConfig = {
@@ -93,7 +93,7 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       assignments: 'minimax',
     }).solve();
 
-    expect(policy.winProbability).toBeCloseTo(0.890623, 6);
+    expect(policy.winProbability).toBeCloseTo(0.867002, 6);
     expect(defenderOptimal.solve().winProbability).toBeCloseTo(0.786493, 6);
     expect(
       defenderOptimal.getGraphStats().defenderDecisionStates

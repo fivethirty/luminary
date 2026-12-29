@@ -2,36 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType, Shot } from './ship';
 import { DamageType, DICE_VALUES } from 'src/constants';
 import { BinnedDamageAssignmentHelper } from './binned-damage-assignment-helper';
-import { AbstractDamagePlanner, Plan } from './abstract-damage-planner';
-
-class CountingDamagePlanner extends AbstractDamagePlanner {
-  evaluations = 0;
-
-  evaluate(
-    _ships: Ship[],
-    remainingHp: number[],
-    damageAssignments: number[]
-  ): Plan {
-    this.evaluations++;
-    const score = damageAssignments.reduce(
-      (total, damage, index) => total + Math.min(damage, remainingHp[index]),
-      0
-    );
-    return {
-      score,
-      allDestroyed: false,
-      damageAssignments,
-    };
-  }
-
-  optimallySortShips(ships: Ship[]): Ship[] {
-    return ships.slice();
-  }
-
-  calculateMaxScore(): number {
-    return Number.POSITIVE_INFINITY;
-  }
-}
+import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
+import { NpcDamagePlanner } from './npc-damage-planner';
 
 describe('BinnedDamageAssignment', () => {
   describe('assignDamage', () => {
@@ -328,32 +300,80 @@ describe('BinnedDamageAssignment', () => {
       expect(ionCruiser.remainingHP()).toBe(1);
     });
 
-    test('memo collapses permutation-equivalent identical configurations', () => {
-      const ships = Array.from(
-        { length: 6 },
-        () => new Ship(ShipType.Cruiser, { hull: 1, shields: 1 })
-      );
-      ships[0].takeDamage(1);
-      const shots = Array.from({ length: 6 }, () => ({
-        roll: DICE_VALUES.HIT,
-        computers: 0,
-        damage: 1,
-      }));
-      const planner = new CountingDamagePlanner();
-      const helper = new BinnedDamageAssignmentHelper();
-      (
-        helper as unknown as { npcDamagePlanner: AbstractDamagePlanner }
-      ).npcDamagePlanner = planner;
+    test('finds the best split, checked against every possible one', () => {
+      let seed = 7;
+      const random = (limit: number) => {
+        seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+        return Math.floor((seed / 2 ** 32) * limit);
+      };
+      const types = [
+        ShipType.Interceptor,
+        ShipType.Cruiser,
+        ShipType.Dreadnought,
+      ];
+      for (let round = 0; round < 200; round++) {
+        const ships = Array.from({ length: 1 + random(4) }, () => {
+          const ship = new Ship(types[random(3)], {
+            hull: random(4),
+            shields: random(3),
+            cannons: { ion: random(3) },
+          });
+          ship.takeDamage(random(ship.maxHP()));
+          return ship;
+        });
+        const shots = Array.from({ length: 1 + random(5) }, () => ({
+          roll: 3 + random(4),
+          computers: 1 + random(3),
+          damage: 1 + random(4),
+        }));
+        const dps = random(2) === 0;
+        const planner = dps
+          ? new DpsRemovalDamagePlanner()
+          : new NpcDamagePlanner();
+        const score = planner.damageScorer(ships, []);
+        const total = (damage: number[]) =>
+          ships.reduce(
+            (sum, ship, i) =>
+              sum + (damage[i] && score(i, ship.remainingHP(), damage[i])),
+            0
+          );
 
-      helper.assignDamage(shots, ships, DamageType.NPC);
+        let best = -Infinity;
+        const tryAll = (next: number, damage: number[]) => {
+          if (next === shots.length) {
+            best = Math.max(best, total(damage));
+            return;
+          }
+          const targets = ships.filter((ship) => ship.shotHits(shots[next]));
+          if (targets.length === 0) tryAll(next + 1, damage);
+          ships.forEach((ship, i) => {
+            if (!targets.includes(ship)) return;
+            const after = damage.slice();
+            after[i] += shots[next].damage;
+            tryAll(next + 1, after);
+          });
+        };
+        tryAll(
+          0,
+          ships.map(() => 0)
+        );
 
-      // The naive indexed tree has 6^6 leaves. HP-multiset memoization visits
-      // only the distinct physical states, leaving ample room for refactors
-      // without turning this into a wall-clock benchmark. Starting one ship
-      // wounded also verifies that cached plans are remapped to concrete
-      // indices instead of merely returning a permuted assignment vector.
-      expect(planner.evaluations).toBeLessThan(100);
-      expect(ships.reduce((hp, ship) => hp + ship.remainingHP(), 0)).toBe(5);
+        const targets = ships.map((ship) => ship.clone());
+        new BinnedDamageAssignmentHelper().assignDamage(
+          shots,
+          targets,
+          dps ? DamageType.DPS : DamageType.NPC
+        );
+        // Fleets do not record overkill, so allow for its small cost.
+        const chosen = total(
+          ships.map((ship, i) => ship.remainingHP() - targets[i].remainingHP())
+        );
+        const mostOverkill = shots.reduce((sum, shot) => sum + shot.damage, 0);
+        expect(chosen).toBeGreaterThanOrEqual(best - 1e-6);
+        expect(chosen).toBeLessThanOrEqual(
+          best + mostOverkill * planner.overkillPenalty + 1e-6
+        );
+      }
     });
 
     test('continues after an unassignable shot', () => {
@@ -422,61 +442,5 @@ describe('BinnedDamageAssignment', () => {
       expect(ship2.isAlive()).toBe(true);
       expect(ship2.remainingHP()).toBe(2);
     });
-  });
-  describe('memo key encoding', () => {
-    // The per-call memo keys each configuration group's effective-HP histogram
-    // as a mixed-radix number and falls back to string keys when that radix
-    // cannot be a safe integer. Both paths must reach the same plan; the DPS
-    // oracle here is unambiguous: every kill outranks any chip damage.
-    const fleet = (count: number, damagedToOneHp: number): Ship[] =>
-      Array.from({ length: count }, (_, index) => {
-        const ship = new Ship(ShipType.Cruiser, {
-          hull: 9,
-          cannons: { ion: 1 },
-        });
-        if (index < damagedToOneHp) ship.takeDamage(ship.maxHP() - 1);
-        return ship;
-      });
-    const hit = (damage: number): Shot => ({
-      roll: DICE_VALUES.HIT,
-      computers: 0,
-      damage,
-    });
-    const hpCounts = (ships: Ship[]): Record<number, number> => {
-      const counts: Record<number, number> = {};
-      for (const ship of ships) {
-        counts[ship.remainingHP()] = (counts[ship.remainingHP()] ?? 0) + 1;
-      }
-      return counts;
-    };
-
-    for (const count of [6, 60]) {
-      // base = count + 1, radix = base ** (maxHP + 1): 7 ** 11 fits a safe
-      // integer, 61 ** 11 does not.
-      const label =
-        (count + 1) ** 11 <= Number.MAX_SAFE_INTEGER
-          ? 'numeric keys'
-          : 'string-key fallback';
-
-      test(`${label}: DPS kills once per lethal shot (${count} ships)`, () => {
-        const ships = fleet(count, 0);
-        new BinnedDamageAssignmentHelper().assignDamage(
-          Array.from({ length: 5 }, () => hit(10)),
-          ships,
-          DamageType.DPS
-        );
-        expect(hpCounts(ships)).toEqual({ 0: 5, 10: count - 5 });
-      });
-
-      test(`${label}: DPS finishes damaged ships first (${count} ships)`, () => {
-        const ships = fleet(count, 2);
-        new BinnedDamageAssignmentHelper().assignDamage(
-          Array.from({ length: 3 }, () => hit(1)),
-          ships,
-          DamageType.DPS
-        );
-        expect(hpCounts(ships)).toEqual({ 0: 2, 9: 1, 10: count - 3 });
-      });
-    }
   });
 });
