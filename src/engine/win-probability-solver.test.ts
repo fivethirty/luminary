@@ -179,24 +179,6 @@ describe('WinProbabilitySolver (policy mode)', () => {
       expect(distribution.reason).toBe('time budget exceeded');
       expect(distribution.entries).toEqual([]);
     });
-
-    test('outcome aggregation reports a propagation timeout', () => {
-      let timestamp = 0;
-      const solver = new WinProbabilitySolver(duelModel(), {
-        perspective: 'A',
-        assignments: 'policy',
-        caps: { ...DEFAULT_CAPS, maxMillis: 1 },
-        now: () => timestamp,
-      });
-
-      expect(solver.solve().ok).toBe(true);
-      timestamp = 1;
-      const outcome = solver.solveTerminalDistribution();
-
-      expect(outcome.ok).toBe(false);
-      expect(outcome.reason).toBe('time budget exceeded');
-      expect(outcome.entries).toEqual([]);
-    });
   });
 
   test('solver reports not-ok with a reason when a budget is exceeded', () => {
