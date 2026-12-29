@@ -130,6 +130,9 @@ export type CombatRunnerDependencies = {
   probe: () => number;
 };
 
+// These limits and the ones in exact-combat.ts were tuned by measurement. Run
+// `bun run benchmark:combat` before and after changing them.
+//
 // Only a cutoff: sampling normally reaches its full iteration count first.
 const DEFAULT_MAX_MILLIS = 5_000;
 const DEFAULT_EXACT_MILLIS = 600;
