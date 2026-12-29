@@ -216,7 +216,7 @@ export function formatChatReport(
     lines.push(`Avg survivors (wins): ${survivorParts.join(' · ')}`);
   }
 
-  if (results.fallbackNote) lines.push('', results.fallbackNote);
+  lines.push('', results.methodNote);
 
   const matchup = fleets.map(fleetLineup).join('  vs  ');
   const report = `⚔ ${matchup}\n\`\`\`\n${lines.join('\n')}\n\`\`\``;

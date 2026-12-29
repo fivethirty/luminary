@@ -42,9 +42,9 @@ export class ResultsElement extends HTMLElement {
     }
 
     this.renderWinPercentages(results);
-    const note = this.querySelector<HTMLElement>('.fallback-note')!;
-    note.hidden = !results.fallbackNote;
-    note.textContent = results.fallbackNote;
+    const note = this.querySelector<HTMLElement>('.method-note')!;
+    note.hidden = false;
+    note.textContent = results.methodNote;
     this.renderDetailedOutcomes(results);
     this.renderSurvivors(results);
   }

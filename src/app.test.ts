@@ -736,38 +736,49 @@ describe('App shared battle links', () => {
   });
 
   test.each([
-    ['exact-optimal', 'exact', null],
-    ['exact-dps', 'exact', 'Too complex for Optimal. Used Max DPS removal.'],
+    [
+      'exact-optimal',
+      'exact',
+      'Exact odds, using Optimal and Max DPS removal targeting.',
+    ],
+    [
+      'exact-dps',
+      'exact',
+      'Exact odds, using Max DPS removal targeting. Too complex for Optimal.',
+    ],
     [
       'monte-carlo-dps',
       'monte-carlo',
-      'Too complex to solve exactly. Estimated from 5,000 simulated battles, using Max DPS removal instead of Optimal.',
+      'Estimated from 5,000 simulated battles in 1.4 seconds, using Max DPS removal targeting. Too complex to solve exactly.',
     ],
-  ] as const)('notes a fallback to %s', async (tier, method, note) => {
-    window.history.replaceState(null, '', `/${SHARED_HASH}`);
-    const inline = new InlineCombatClient();
-    setCombatClientFactoryForTests(() => ({
-      run: async (fleets) => ({
-        ...(await inline.run(fleets)),
-        tier,
-        method,
-        iterations: 5000,
-      }),
-      cancel() {},
-      dispose() {},
-    }));
-    init();
-    await settle();
-    // The wrapped client resolves later than the inline one.
-    await new Promise((resolve) => realSetTimeout(resolve, 0));
+  ] as const)(
+    'says how %s odds were worked out',
+    async (tier, method, note) => {
+      window.history.replaceState(null, '', `/${SHARED_HASH}`);
+      const inline = new InlineCombatClient();
+      setCombatClientFactoryForTests(() => ({
+        run: async (fleets) => ({
+          ...(await inline.run(fleets)),
+          tier,
+          method,
+          iterations: 5000,
+          timeTaken: 1_400,
+        }),
+        cancel() {},
+        dispose() {},
+      }));
+      init();
+      await settle();
+      // The wrapped client resolves later than the inline one.
+      await new Promise((resolve) => realSetTimeout(resolve, 0));
 
-    expect(state.simulationResults!.fallbackNote).toBe(note);
-    const element = document.querySelector<HTMLElement>('.fallback-note')!;
-    expect(element.hidden).toBe(note === null);
-    expect(element.textContent).toBe(note ?? '');
-  });
+      const element = document.querySelector<HTMLElement>('.method-note')!;
+      expect(element.hidden).toBe(false);
+      expect(element.textContent).toBe(note);
+    }
+  );
 
-  test('has no fallback note when no fleet asked for Optimal', async () => {
+  test('does not mention Optimal when no fleet asked for it', async () => {
     const fleet = { plannerType: 'dps' as const };
     window.history.replaceState(
       null,
@@ -780,7 +791,9 @@ describe('App shared battle links', () => {
     init();
     await settle();
 
-    expect(state.simulationResults!.fallbackNote).toBeNull();
+    expect(state.simulationResults!.methodNote).toBe(
+      'Exact odds, using Max DPS removal targeting.'
+    );
   });
 
   test('renders ship blueprints from the hash', () => {
