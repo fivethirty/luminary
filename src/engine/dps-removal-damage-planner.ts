@@ -1,11 +1,8 @@
 import { Ship, ShipType, WeaponDamage } from './ship';
 import { AbstractDamagePlanner, Plan } from './abstract-damage-planner';
-import {
-  DICE_VALUES,
-  HIT_AFTER_MODIFIERS,
-  EXPECTED_RIFT_DIE_DAMAGE,
-} from 'src/constants';
+import { DICE_VALUES, EXPECTED_RIFT_DIE_DAMAGE } from 'src/constants';
 import { Phase } from './battle';
+import { rollHits } from './battle-rules';
 
 const DAMAGE_PRIORTY: Record<ShipType, number> = {
   Dreadnought: 0,
@@ -73,13 +70,8 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
 
   private getHitChance(computers: number, targetShield: number): number {
     let hits = 0;
-    for (let roll = DICE_VALUES.MISS; roll <= DICE_VALUES.NUM_SIDES; roll++) {
-      if (
-        roll === DICE_VALUES.HIT ||
-        roll + computers - targetShield >= HIT_AFTER_MODIFIERS
-      ) {
-        hits++;
-      }
+    for (let roll = 1; roll <= DICE_VALUES.NUM_SIDES; roll++) {
+      if (rollHits(roll, computers, targetShield)) hits++;
     }
     return hits / DICE_VALUES.NUM_SIDES;
   }

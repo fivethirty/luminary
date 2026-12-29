@@ -187,6 +187,26 @@ describe('DpsRemovalDamagePlanner', () => {
 
       expect(sortedShips[0]).toBe(starbase);
     });
+    test('counts a natural 1 as a miss however many computers a ship has', () => {
+      // Hits on 2-6 for 2.5 expected damage.
+      const accurate = new Ship(ShipType.Cruiser, {
+        computers: 5,
+        cannons: { soliton: 1 },
+      });
+      // Hits on 3-6 for 2.67 expected damage.
+      const heavier = new Ship(ShipType.Cruiser, {
+        computers: 3,
+        cannons: { antimatter: 1 },
+      });
+      expect(
+        new DpsRemovalDamagePlanner().optimallySortShips(
+          [accurate, heavier],
+          [],
+          0
+        )
+      ).toEqual([heavier, accurate]);
+    });
+
     test('weights a rift cannon by its expected damage', () => {
       // Two antimatter cannons at +1 computer against shield 0 deal 2.67
       // expected damage per round; one rift die deals 1 on average, whatever
