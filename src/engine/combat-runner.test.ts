@@ -81,7 +81,7 @@ describe('runCombat', () => {
     expect(result).toEqual({
       ...summary(0.1),
       tier: 'exact-dps',
-      timeTaken: 600,
+      timeTaken: 100,
     });
     expect(simulations).toEqual([]);
   });
@@ -102,13 +102,13 @@ describe('runCombat', () => {
     const { result, attempts, simulations } = run([OPTIMAL, NPC], [9_999]);
     expect(attempts).toHaveLength(1);
     expect(simulations).toEqual([
-      { targeting: [DPS, NPC], iterations: 5_000, deadline: 5_000 },
+      { targeting: [DPS, NPC], iterations: 5_000, deadline: 5_600 },
     ]);
     expect(result).toEqual({
       ...summary(0.5),
       tier: 'monte-carlo-dps',
       iterations: 5_000,
-      timeTaken: 1_600,
+      timeTaken: 1_000,
     });
   });
 });

@@ -459,7 +459,8 @@ test(
 
     await view.click(`${ship(3, 1)} .selector-inc`);
     await waitForOdds();
-    expect(await js('window.runs')).toBe(1);
+    // Solved and simulated.
+    expect(await js('window.runs')).toBe(2);
   },
   TIMEOUT
 );

@@ -7,8 +7,10 @@ export interface CombatClient {
   dispose(): void;
 }
 
+export type CombatEngine = 'solve' | 'estimate';
+
 export type CombatWorkerRequest = {
-  type: 'run';
+  engine: CombatEngine;
   requestId: number;
   fleets: CombatFleetInput[];
 };
@@ -17,7 +19,7 @@ export type CombatWorkerResponse =
   | {
       type: 'result';
       requestId: number;
-      result: CombatRunResult;
+      result: CombatRunResult | null;
     }
   | {
       type: 'error';
@@ -38,52 +40,84 @@ export function isCombatCancelledError(
   return error instanceof CombatCancelledError;
 }
 
+class WorkerUnavailableError extends Error {}
+
 type ActiveRequest = {
   requestId: number;
   reject: (reason: unknown) => void;
 };
 
-// Runs combat in a dedicated worker that stays alive between requests, so
-// later requests run on warm code. A request in flight cannot be interrupted,
-// so cancelling it discards that worker and the next request starts a fresh
-// one.
+// Solves and simulates at the same time, so a battle too big to solve does not
+// have to wait for that to fail before it is simulated.
 export class BrowserCombatClient implements CombatClient {
+  private readonly solver = new EngineWorker('solve');
+  private readonly simulator = new EngineWorker('estimate');
+  private readonly inlineFallback = new InlineCombatClient();
+  private workersUnavailable = false;
+
+  async run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult> {
+    this.cancel();
+    if (this.workersUnavailable) return this.inlineFallback.run(fleets);
+
+    const solved = this.solver.run(fleets);
+    const estimated = this.simulator.run(fleets);
+    // The estimate only matters if solving fails.
+    estimated.catch(() => {});
+    try {
+      return (await solved) ?? (await estimated)!;
+    } catch (error) {
+      if (!(error instanceof WorkerUnavailableError)) throw error;
+      this.workersUnavailable = true;
+      return this.inlineFallback.run(fleets);
+    }
+  }
+
+  cancel() {
+    this.solver.cancel();
+    this.simulator.cancel();
+    this.inlineFallback.cancel();
+  }
+
+  dispose() {
+    this.cancel();
+    this.solver.discard();
+    this.simulator.discard();
+  }
+}
+
+// A worker that stays alive between requests, so later requests run on warm
+// code. A request in flight cannot be interrupted, so cancelling it discards
+// that worker and the next request starts a fresh one.
+class EngineWorker {
   private nextRequestId = 0;
   private worker?: Worker;
   // Browsers report a worker script that cannot load either by throwing from
   // the constructor or through a later error event. A worker that errors before
   // any worker has answered is taken as the second case.
-  private workerHasAnswered = false;
-  private workerUnavailable = false;
+  private hasAnswered = false;
   private active?: ActiveRequest;
-  private readonly inlineFallback = new InlineCombatClient();
 
-  run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult> {
-    this.cancel();
-    if (this.workerUnavailable) return this.inlineFallback.run(fleets);
+  constructor(private readonly engine: CombatEngine) {}
 
-    let worker: Worker;
-    try {
-      worker = this.worker ?? this.createWorker();
-    } catch {
-      return this.inlineFallback.run(fleets);
-    }
-    this.worker = worker;
-
+  run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult | null> {
     const requestId = ++this.nextRequestId;
-    return new Promise<CombatRunResult>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
+      let worker: Worker;
+      try {
+        worker = this.worker ??= new Worker(
+          new URL('../combat-worker.js', import.meta.url),
+          { type: 'module' }
+        );
+      } catch {
+        reject(new WorkerUnavailableError());
+        return;
+      }
       this.active = { requestId, reject };
-
-      const settle = () => {
-        if (this.active?.requestId === requestId) {
-          this.active = undefined;
-        }
-      };
 
       worker.onmessage = (event: MessageEvent<CombatWorkerResponse>) => {
         if (event.data.requestId !== requestId) return;
-        settle();
-        this.workerHasAnswered = true;
+        this.active = undefined;
+        this.hasAnswered = true;
         if (event.data.type === 'result') {
           resolve(event.data.result);
         } else {
@@ -93,26 +127,23 @@ export class BrowserCombatClient implements CombatClient {
       worker.onerror = (event) => {
         event.preventDefault();
         if (this.active?.requestId !== requestId) return;
-        settle();
-        this.discardWorker();
-        if (!this.workerHasAnswered) {
-          this.workerUnavailable = true;
-          resolve(this.inlineFallback.run(fleets));
-          return;
-        }
-        reject(new Error(event.message || 'Combat worker failed'));
+        this.discard();
+        reject(
+          this.hasAnswered
+            ? new Error(event.message || 'Combat worker failed')
+            : new WorkerUnavailableError()
+        );
       };
 
       const request: CombatWorkerRequest = {
-        type: 'run',
+        engine: this.engine,
         requestId,
         fleets: Array.from(fleets),
       };
       try {
         worker.postMessage(request);
       } catch (error) {
-        settle();
-        this.discardWorker();
+        this.discard();
         reject(error);
       }
     });
@@ -120,29 +151,13 @@ export class BrowserCombatClient implements CombatClient {
 
   cancel() {
     const active = this.active;
-    if (!active) {
-      this.inlineFallback.cancel();
-      return;
-    }
-
-    this.active = undefined;
-    this.discardWorker();
+    if (!active) return;
+    this.discard();
     active.reject(new CombatCancelledError());
   }
 
-  dispose() {
-    this.cancel();
-    this.discardWorker();
-    this.inlineFallback.dispose();
-  }
-
-  private createWorker(): Worker {
-    return new Worker(new URL('../combat-worker.js', import.meta.url), {
-      type: 'module',
-    });
-  }
-
-  private discardWorker() {
+  discard() {
+    this.active = undefined;
     this.worker?.terminate();
     this.worker = undefined;
   }
