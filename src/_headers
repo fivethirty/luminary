@@ -1,7 +1,5 @@
-# These names change with their contents, so browsers can keep them.
-/index-*
-  ! Cache-Control
-  Cache-Control: public, max-age=31536000, immutable
+# Pictures only. During a deploy, a missing file gets this header too, and a
+# browser that kept the wrong CSS or JavaScript would stay broken.
 /*.webp
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
