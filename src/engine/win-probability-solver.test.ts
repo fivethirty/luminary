@@ -96,7 +96,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
   });
 
   test('decision ties within the tolerance resolve to the lowest option', () => {
-    // chooseOption is the policy the forward pass and explainDecision follow.
+    // chooseOption is the policy the forward pass follows.
     // Values that differ by less than DECISION_TIE_EPSILON are iteration
     // residuals, not preferences, so the first such option must win for both
     // roles regardless of which one carries the larger value. Options are
