@@ -7,7 +7,7 @@ export function methodNote(
   engineFleets: readonly Fleet[]
 ): string {
   const player =
-    result.tier === 'exact-optimal' ? 'Optimal' : 'Max DPS removal';
+    result.tier === 'exact-optimal' ? 'optimal' : 'max DPS removal';
   const npc = engineFleets.some(
     (fleet) => fleet.getDamageType() === DamageType.NPC
   );
@@ -22,5 +22,5 @@ export function methodNote(
   const note = `Exact odds, using ${targeting} targeting.`;
   return result.tier === 'exact-optimal'
     ? note
-    : `${note} Too complex for Optimal.`;
+    : `${note} Too complex for optimal.`;
 }

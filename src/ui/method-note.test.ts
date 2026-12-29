@@ -18,23 +18,23 @@ const { Ancient, Cruiser } = ShipType;
 test('names the targeting that was used', () => {
   const exact = { tier: 'exact-optimal' } as const;
   expect(note(exact, Cruiser, Cruiser)).toBe(
-    'Exact odds, using Optimal targeting.'
+    'Exact odds, using optimal targeting.'
   );
   expect(note(exact, Ancient, Cruiser)).toBe(
-    'Exact odds, using Optimal and NPC targeting.'
+    'Exact odds, using optimal and NPC targeting.'
   );
 });
 
-test('says when a battle was too complex for Optimal', () => {
+test('says when a battle was too complex for optimal', () => {
   expect(note({ tier: 'exact-dps' }, Cruiser, Cruiser)).toBe(
-    'Exact odds, using Max DPS removal targeting. Too complex for Optimal.'
+    'Exact odds, using max DPS removal targeting. Too complex for optimal.'
   );
 });
 
 test('says how many battles an estimate comes from', () => {
   const simulated = { tier: 'monte-carlo-dps' } as const;
   expect(note(simulated, Cruiser, Cruiser)).toBe(
-    'Estimated from 5,000 simulated battles in 1.4 seconds, using Max DPS removal targeting. Too complex to solve exactly.'
+    'Estimated from 5,000 simulated battles in 1.4 seconds, using max DPS removal targeting. Too complex to solve exactly.'
   );
   expect(note({ ...simulated, iterations: 1 }, Cruiser, Cruiser)).toContain(
     '1 simulated battle in'
