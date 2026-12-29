@@ -3,21 +3,11 @@ import {
   getStartingShipConfig,
   matchShipPreset,
   SHIP_NAMES,
-  SHIP_QUANTITY_LIMITS,
 } from '@game/ship-presets';
 import { ANCIENTS, type FactionId } from '@game/factions';
 import { MAX_FLEETS } from '@ui/fleet-metadata';
-import {
-  isNpcComposition,
-  reconcileFactionStructure,
-  sanitizeFleetComposition,
-} from '@game/fleet-rules';
-import {
-  calculateBlueprint,
-  createStartingBlueprint,
-  isBlueprintShipType,
-  normalizeShipBlueprint,
-} from '@game/ship-parts';
+import { isNpcComposition } from '@game/fleet-rules';
+import { isBlueprintShipType, normalizeShipBlueprint } from '@game/ship-parts';
 import {
   decodeBattleCode,
   encodeBattleCode,
@@ -30,10 +20,7 @@ import type { FleetState, ShipTypeConfig, SimulationResults } from '@ui/state';
 // version and share-code.ts defines the rest. Links are short-lived, so only
 // the current version is read; others are rejected rather than misread.
 //
-// Decoded setups go through the same rules as any other import: invalid parts
-// fall back to the faction's starting blueprint, quantities are clamped, and
-// fleet composition rules (NPCs defend only, no mixed player/NPC fleets) are
-// enforced.
+// A decoded battle is only what the link says. replaceFleets makes it legal.
 const SHARE_VERSION = '5';
 
 function codedShip(shipType: ShipTypeConfig, factionId: FactionId): CodedShip {
@@ -84,6 +71,7 @@ export function encodeBattleHash(fleets: FleetState[]): string {
   return `#${SHARE_VERSION}${encodeBattleCode(coded)}`;
 }
 
+/** Reads a link's battle, to be loaded with replaceFleets. */
 export function parseBattleHash(hash: string): FleetState[] | null {
   const prefix = `#${SHARE_VERSION}`;
   if (!hash.startsWith(prefix)) return null;
@@ -95,66 +83,31 @@ export function parseBattleHash(hash: string): FleetState[] | null {
   );
 }
 
-function decodedFleet(coded: CodedFleet | undefined, index: number) {
+function decodedFleet(
+  coded: CodedFleet | undefined,
+  fleetIndex: number
+): FleetState {
   const faction = coded?.factionId ?? '';
   const npc = faction === ANCIENTS;
-  const factionId = npc ? '' : faction;
-  const isDefender = index === 0;
   // Ships at 0 are left out of links, but an Ancients fleet is known by its
   // ships, so give an empty one a ship to be known by.
   const ships: CodedShip[] =
     npc && coded?.ships.length === 0
       ? [{ preset: 'ancient', quantity: 0 }]
       : (coded?.ships ?? []);
-  const shipTypes = sanitizeFleetComposition(
-    reconcileFactionStructure(decodedShips(ships, factionId, index), factionId),
-    isDefender,
-    factionId
-  );
-  shipTypes.forEach((ship) => {
-    if (!isBlueprintShipType(ship.type)) return;
-    // Faction reconciliation can change a structure's type, which leaves it
-    // with parts for the wrong hull.
-    ship.blueprint =
-      normalizeShipBlueprint(ship.type, ship.blueprint, factionId) ??
-      createStartingBlueprint(ship.type, factionId);
-    ship.config = calculateBlueprint(
-      ship.type,
-      ship.blueprint,
-      factionId
-    ).config;
-  });
-  const fleet: FleetState = {
-    id: `fleet-${index}`,
+  return {
+    id: `fleet-${fleetIndex}`,
     name: '',
-    shipTypes,
-    factionId,
-    antimatterSplitter:
-      (coded?.antimatterSplitter ?? false) && !isNpcComposition(shipTypes),
+    shipTypes: ships.map(({ preset, quantity, blueprint }, shipIndex) => ({
+      id: `ship-shared-${fleetIndex}-${shipIndex}`,
+      ...getStartingShipConfig(preset),
+      quantity,
+      blueprint,
+    })),
+    factionId: npc ? '' : faction,
+    antimatterSplitter: coded?.antimatterSplitter ?? false,
     plannerType: coded?.plannerType ?? 'optimal',
   };
-  return fleet;
-}
-
-function decodedShips(
-  ships: readonly CodedShip[],
-  factionId: FactionId,
-  fleetIndex: number
-): ShipTypeConfig[] {
-  return ships.map(({ preset, quantity, blueprint }, shipIndex) => {
-    const { type, config } = getStartingShipConfig(preset);
-    const ship: ShipTypeConfig = {
-      id: `ship-shared-${fleetIndex}-${shipIndex}`,
-      type,
-      quantity: Math.min(quantity, SHIP_QUANTITY_LIMITS[type]),
-      config,
-    };
-    const parts =
-      isBlueprintShipType(type) &&
-      normalizeShipBlueprint(type, blueprint, factionId);
-    if (parts) ship.blueprint = parts;
-    return ship;
-  });
 }
 
 export function battleUrl(fleets: FleetState[]): string {

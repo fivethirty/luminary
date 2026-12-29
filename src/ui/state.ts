@@ -16,7 +16,6 @@ import {
   isShipTypeAllowedForFleet,
   reconcileFactionStructure,
   rosterTypes,
-  sanitizeFleetComposition,
 } from '@game/fleet-rules';
 import { cloneShipConfig } from '@game/ship-config';
 import {
@@ -29,7 +28,6 @@ import {
   PART_BY_ID,
   partAllowedInSlot,
   type ShipBlueprint,
-  type BlueprintShipType,
 } from '@game/ship-parts';
 import {
   getStartingShipConfig,
@@ -325,10 +323,20 @@ export function resetFleets() {
   notifyFleetsChanged();
 }
 
-// Incoming fleets are expected to use sequential `fleet-<n>` ids from 0.
+// Loads a shared battle, whose fleets use sequential `fleet-<n>` ids from 0.
+// Whatever the rules do not allow is dropped or put right.
 export function replaceFleets(fleets: FleetState[]) {
-  state.fleets = normalizeFleetMetadata(fleets.slice(0, MAX_FLEETS));
-  enforceFleetRoleRestrictions(state.fleets);
+  state.fleets = fleets.slice(0, MAX_FLEETS).map((fleet) => ({
+    ...fleet,
+    shipTypes: reconcileFactionStructure(
+      fleet.shipTypes.map((ship) => ({
+        ...ship,
+        quantity: clampShipQuantity(ship.type, ship.quantity),
+        config: cloneShipConfig(ship.config),
+      })),
+      fleet.factionId
+    ),
+  }));
   state.fleets.forEach((fleet) => {
     if (fleet.factionId || fleet.shipTypes.length > 0) fillRoster(fleet);
   });
@@ -376,26 +384,19 @@ export function setFleetFaction(fleetId: string, factionId: FactionId) {
   const fleet = getFleetById(fleetId);
   const previousFactionId = fleet.factionId;
   for (const ship of fleet.shipTypes) {
-    if (ship.blueprint && isBlueprintShipType(ship.type)) {
-      const previousDefault = createStartingBlueprint(
-        ship.type,
-        previousFactionId
-      );
-      if (shipBlueprintsEqual(ship.blueprint, previousDefault)) {
-        ship.blueprint = createStartingBlueprint(ship.type, factionId);
-      }
-      ship.config = calculateBlueprint(
-        ship.type,
-        ship.blueprint,
-        factionId
-      ).config;
+    if (!ship.blueprint || !isBlueprintShipType(ship.type)) continue;
+    const previousDefault = createStartingBlueprint(
+      ship.type,
+      previousFactionId
+    );
+    if (shipBlueprintsEqual(ship.blueprint, previousDefault)) {
+      ship.blueprint = createStartingBlueprint(ship.type, factionId);
     }
   }
   fleet.factionId = factionId;
   fleet.shipTypes = reconcileFactionStructure(fleet.shipTypes, factionId);
-  reconcileFleetBlueprints(fleet);
-  removeFactionInvalidShipTypes(fleet);
   if (factionId) fillRoster(fleet);
+  else reconcileFleetBlueprints(fleet);
   notifyFleetsChanged();
 }
 
@@ -429,61 +430,6 @@ function reconcileFleetBlueprints(fleet: FleetState) {
   }
 }
 
-function removeFactionInvalidShipTypes(fleet: FleetState) {
-  const isDefender = state.fleets.indexOf(fleet) === 0;
-  const invalid = fleet.shipTypes.filter(
-    (ship) => !isShipTypeAllowedForFleet(ship.type, isDefender, fleet.factionId)
-  );
-  if (invalid.length === 0) return;
-
-  const invalidIds = new Set(invalid.map((ship) => ship.id));
-  fleet.shipTypes = fleet.shipTypes.filter((ship) => !invalidIds.has(ship.id));
-}
-
-function enforceFleetRoleRestrictions(fleets: FleetState[]) {
-  fleets.forEach((fleet, index) => {
-    fleet.shipTypes = reconcileFactionStructure(
-      fleet.shipTypes,
-      fleet.factionId
-    );
-    fleet.shipTypes = sanitizeFleetComposition(
-      fleet.shipTypes,
-      index === 0,
-      fleet.factionId
-    );
-    reconcileFleetBlueprints(fleet);
-  });
-}
-
-function normalizeFleetMetadata(fleets: FleetState[]): FleetState[] {
-  return fleets.map((fleet) => {
-    const factionId = fleet.factionId ?? '';
-    return {
-      ...fleet,
-      shipTypes: fleet.shipTypes.map((ship) => {
-        const blueprint = isBlueprintShipType(ship.type)
-          ? normalizeShipBlueprint(ship.type, ship.blueprint, factionId)
-          : undefined;
-        const normalizedShip: ShipTypeConfig = {
-          ...ship,
-          quantity: clampShipQuantity(ship.type, ship.quantity),
-          config: blueprint
-            ? calculateBlueprint(
-                ship.type as BlueprintShipType,
-                blueprint,
-                factionId
-              ).config
-            : cloneShipConfig(ship.config),
-        };
-        if (blueprint) normalizedShip.blueprint = blueprint;
-        else delete normalizedShip.blueprint;
-        return normalizedShip;
-      }),
-      factionId,
-    };
-  });
-}
-
 export function isNpcFleet(fleet: FleetState): boolean {
   return isNpcComposition(fleet.shipTypes);
 }
@@ -503,11 +449,9 @@ export function setDefenderSide(fleetId: string, side: DefenderSide) {
 
 // Every ship a fleet can field is always listed, in one order, and a quantity
 // of 0 leaves it out of the battle.
-function fillRoster(
-  fleet: FleetState,
-  side: DefenderSide = isNpcFleet(fleet) ? 'npc' : 'player'
-) {
+function fillRoster(fleet: FleetState, side?: DefenderSide) {
   const isDefender = state.fleets.indexOf(fleet) === 0;
+  side ??= isDefender && isNpcFleet(fleet) ? 'npc' : 'player';
   fleet.shipTypes = rosterTypes(side, isDefender, fleet.factionId).map(
     (type) => {
       const existing = fleet.shipTypes.find((ship) => ship.type === type);

@@ -58,7 +58,7 @@ export class Fleet {
   }
 
   // Planning optimally needs the value of every reachable state, which only the
-  // exact solver has. CombatRunner picks the substitute, so it can report it.
+  // exact solver has. runCombat picks the substitute, so it can report it.
   assignDamage(shots: Shot[], targetShips: Ship[], upcomingPhases: Phase[]) {
     const damageType = this.getDamageType();
     if (damageType === DamageType.OPTIMAL) {

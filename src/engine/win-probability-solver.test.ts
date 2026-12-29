@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType } from './ship';
 import { Fleet } from './fleet';
-import { CombatSimulator } from './combat-simulator';
+import { simulateCombat } from './combat-simulator';
 import { BattleModel } from './battle-state';
 import { DEFAULT_CAPS, WinProbabilitySolver } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
@@ -268,10 +268,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
           'Player',
           buildShips(matchup.player, rollD6)
         );
-        const sim = new CombatSimulator().simulate(
-          [enemyFleet, playerFleet],
-          ITERATIONS
-        );
+        const sim = simulateCombat([enemyFleet, playerFleet], ITERATIONS);
         const simulated = sim.lastFleetStanding['Player'];
 
         expect(Math.abs(solved.winProbability - simulated)).toBeLessThan(0.04);
