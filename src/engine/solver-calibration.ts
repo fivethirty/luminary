@@ -58,7 +58,7 @@ export function measureReferenceProbe(
       perspective: 'A',
       assignments: 'minimax',
       caps: { ...DEFAULT_CAPS, maxMillis: Infinity },
-    }).solveOutcome();
+    }).solveTerminalDistribution();
     fastest = Math.min(fastest, now() - started);
   }
   return fastest;

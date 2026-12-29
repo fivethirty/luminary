@@ -1441,16 +1441,4 @@ export class BattleModel {
     }
     return this.advance(hpA, hpB, fromSlot);
   }
-
-  // Living-ship counts by type for one side of a terminal HP vector.
-  survivorsByType(role: Role, hp: number[]): Partial<Record<string, number>> {
-    const templates = this.side(role).templates;
-    const counts: Partial<Record<string, number>> = {};
-    for (let i = 0; i < templates.length; i++) {
-      if (hp[i] > 0) {
-        counts[templates[i].type] = (counts[templates[i].type] ?? 0) + 1;
-      }
-    }
-    return counts;
-  }
 }

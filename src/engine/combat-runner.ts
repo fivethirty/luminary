@@ -8,7 +8,6 @@ import {
   computeExactCombat,
   ExactCombatDiagnostics,
   ExactBattleResult,
-  ExactCombatOptions,
   exactPlannerPreflight,
   ExactPlannerPreflight,
   EXACT_INTERACTIVE_CAPS,
@@ -109,11 +108,7 @@ type CombatRunnerOptions = {
   exactCaps?: SolverCaps;
 };
 
-type ExactCombat = (
-  fleets: Fleet[],
-  caps: SolverCaps,
-  options: ExactCombatOptions
-) => ExactBattleResult;
+type ExactCombat = (fleets: Fleet[], caps: SolverCaps) => ExactBattleResult;
 
 type SimulateCombat = (
   fleets: Fleet[],
@@ -511,14 +506,10 @@ export class CombatRunner {
     }
 
     const startedAt = this.deps.now();
-    const result = this.deps.computeExact(
-      fleets,
-      {
-        ...this.options.exactCaps,
-        maxMillis: Math.max(1, Math.floor(budgetMillis)),
-      },
-      { plannerPreflight: false }
-    );
+    const result = this.deps.computeExact(fleets, {
+      ...this.options.exactCaps,
+      maxMillis: Math.max(1, Math.floor(budgetMillis)),
+    });
     attempts.push({
       tier,
       status: result.ok ? 'success' : 'failed',
