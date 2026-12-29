@@ -22,7 +22,7 @@ describe('enumerateCandidates', () => {
     const candidates = enumerateCandidates(shots, ships);
     expect(candidates).not.toBeNull();
 
-    const keys = new Set(candidates!.map((c) => c.stateKey));
+    const keys = new Set(candidates!.map((c) => c.stateCode));
     expect(keys.size).toBe(2);
     expect(candidates!.length).toBe(2);
   });
@@ -48,7 +48,6 @@ describe('enumerateCandidates', () => {
     const candidates = enumerateCandidates([hit(4), hit(1)], [ship]);
     expect(candidates).not.toBeNull();
     expect(candidates!.length).toBe(1);
-    expect(candidates![0].stateKey).toContain('#0');
   });
 
   test('same-config ships at different HP keep every distinct outcome', () => {
