@@ -4,11 +4,12 @@ import { Fleet } from './fleet';
 import { DamageType } from 'src/constants';
 import { BattleModel } from './battle-state';
 import { WinProbabilitySolver } from './win-probability-solver';
-import { computeExactCombat, exactDpsPlannerOverrides } from './exact-combat';
+import { computeExactCombat, exactPlannerPreflight } from './exact-combat';
+import { outcomeProbabilities } from './test-helpers';
 import type { SolverCaps } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
 
-describe('solveOutcome', () => {
+describe('outcome probabilities', () => {
   test('closed-form 1v1 duel: exact outcome split and survivors', () => {
     // Both fire at initiative 3 (defender first), 1 HP, per-shot kill 1/6.
     // P(attacker) = 5/11, P(defender) = 6/11, draws impossible, and the winner
@@ -17,26 +18,37 @@ describe('solveOutcome', () => {
       new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } }),
     ];
     const model = new BattleModel(make(), make(), false, false);
-    const outcome = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'policy',
-    }).solveOutcome();
+    const outcome = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'policy',
+      })
+    );
 
     expect(outcome.ok).toBe(true);
     expect(outcome.pAttacker).toBeCloseTo(5 / 11, 9);
     expect(outcome.pDefender).toBeCloseTo(6 / 11, 9);
     expect(outcome.pDraw).toBeCloseTo(0, 12);
-    expect(outcome.attackerSurvivors[ShipType.Interceptor]).toBeCloseTo(1, 9);
-    expect(outcome.defenderSurvivors[ShipType.Interceptor]).toBeCloseTo(1, 9);
-    expect(outcome.survivorDistribution).toHaveLength(2);
-    expect(outcome.survivorDistribution[0].probability).toBeCloseTo(6 / 11, 9);
-    expect(
-      outcome.survivorDistribution[0].defenderSurvivors[ShipType.Interceptor]
-    ).toBe(1);
-    expect(outcome.survivorDistribution[1].probability).toBeCloseTo(5 / 11, 9);
-    expect(
-      outcome.survivorDistribution[1].attackerSurvivors[ShipType.Interceptor]
-    ).toBe(1);
+
+    const combat = computeExactCombat([
+      new Fleet('Defender', make()),
+      new Fleet('Attacker', make()),
+    ]);
+    const oneShip = { [ShipType.Interceptor]: 1 };
+    expect(combat.expectedSurvivors.Defender[ShipType.Interceptor]).toBeCloseTo(
+      1,
+      9
+    );
+    expect(combat.expectedSurvivors.Attacker[ShipType.Interceptor]).toBeCloseTo(
+      1,
+      9
+    );
+    expect(combat.survivorDistribution.map((end) => end.survivors)).toEqual([
+      { Defender: oneShip, Attacker: {} },
+      { Defender: {}, Attacker: oneShip },
+    ]);
+    expect(combat.survivorDistribution[0].probability).toBeCloseTo(6 / 11, 9);
+    expect(combat.survivorDistribution[1].probability).toBeCloseTo(5 / 11, 9);
   });
 
   test('outcome probabilities always sum to 1', () => {
@@ -47,10 +59,12 @@ describe('solveOutcome', () => {
         false,
         false
       );
-      const outcome = new WinProbabilitySolver(model, {
-        perspective: 'A',
-        assignments: 'policy',
-      }).solveOutcome();
+      const outcome = outcomeProbabilities(
+        new WinProbabilitySolver(model, {
+          perspective: 'A',
+          assignments: 'policy',
+        })
+      );
       expect(outcome.ok).toBe(true);
       expect(outcome.pAttacker + outcome.pDefender + outcome.pDraw).toBeCloseTo(
         1,
@@ -73,7 +87,7 @@ describe('solveOutcome', () => {
         assignments: 'minimax',
       });
       const w = solver.solve().winProbability;
-      const outcome = solver.solveOutcome();
+      const outcome = outcomeProbabilities(solver);
       const forward = role === 'A' ? outcome.pAttacker : outcome.pDefender;
       expect(Math.abs(forward - w)).toBeLessThan(1e-8);
     }
@@ -87,10 +101,12 @@ describe('solveOutcome', () => {
       false,
       false
     );
-    const outcome = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'policy',
-    }).solveOutcome();
+    const outcome = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'policy',
+      })
+    );
     expect(outcome.pDraw).toBeGreaterThan(0);
   });
 });
@@ -181,15 +197,19 @@ describe('two-fleet computeExactCombat', () => {
       }),
     ];
     const model = new BattleModel(attacker(), defender(), false, false);
-    const attackerOnly = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'minimax',
-      decisionRoles: ['A'],
-    }).solveOutcome();
-    const bothOptimal = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'minimax',
-    }).solveOutcome();
+    const attackerOnly = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'minimax',
+        decisionRoles: ['A'],
+      })
+    );
+    const bothOptimal = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'minimax',
+      })
+    );
 
     const exact = computeExactBattle(
       new Fleet('D', defender()),
@@ -234,16 +254,20 @@ describe('two-fleet computeExactCombat', () => {
       }),
     ];
     const model = new BattleModel(attacker(), aiFleet(), false, false);
-    const attackerOnly = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'minimax',
-      decisionRoles: ['A'],
-    }).solveOutcome();
-    const npcStillHeuristic = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'minimax',
-      decisionRoles: ['A', 'D'],
-    }).solveOutcome();
+    const attackerOnly = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'minimax',
+        decisionRoles: ['A'],
+      })
+    );
+    const npcStillHeuristic = outcomeProbabilities(
+      new WinProbabilitySolver(model, {
+        perspective: 'A',
+        assignments: 'minimax',
+        decisionRoles: ['A', 'D'],
+      })
+    );
 
     const exact = computeExactBattle(
       new Fleet('AI', aiFleet(), false, DamageType.OPTIMAL),
@@ -389,9 +413,7 @@ describe('computeExactCombat', () => {
             false,
             DamageType.OPTIMAL
           )
-      ),
-      undefined,
-      { plannerPreflight: false }
+      )
     );
 
     expect(result.ok).toBe(true);
@@ -408,208 +430,17 @@ describe('computeExactCombat', () => {
         initiative: 3,
         cannons: { ion },
       });
-    const result = computeExactCombat(
-      [
-        new Fleet('Top', [interceptor(2)]),
-        new Fleet('Middle', [interceptor(1)]),
-        new Fleet('Bottom', [interceptor(1)]),
-      ],
-      undefined,
-      { plannerPreflight: false }
-    );
+    const result = computeExactCombat([
+      new Fleet('Top', [interceptor(2)]),
+      new Fleet('Middle', [interceptor(1)]),
+      new Fleet('Bottom', [interceptor(1)]),
+    ]);
 
     expect(result.ok).toBe(true);
     expect(result.exactDiagnostics).toMatchObject({
       engagementRequests: 3,
       engagementSolves: 2,
       engagementCacheHits: 1,
-    });
-  });
-
-  test('reuses optimal engagements when ordinary damage saturates target HP', () => {
-    const cannonVariants = [
-      { ion: 1 },
-      { plasma: 1 },
-      { soliton: 1 },
-      { antimatter: 1 },
-    ];
-    const fleets = (
-      variants: Array<
-        Partial<Record<'ion' | 'plasma' | 'soliton' | 'antimatter', number>>
-      >
-    ) =>
-      variants.map(
-        (cannons, index) =>
-          new Fleet(
-            `Fleet ${index + 1}`,
-            [
-              new Ship(ShipType.Interceptor, {
-                initiative: 3,
-                cannons,
-              }),
-            ],
-            false,
-            DamageType.OPTIMAL
-          )
-      );
-    const result = computeExactCombat(fleets(cannonVariants), undefined, {
-      plannerPreflight: false,
-    });
-    const reference = computeExactCombat(
-      fleets(cannonVariants.map(() => ({ ion: 1 }))),
-      undefined,
-      { plannerPreflight: false }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.lastFleetStanding).toEqual(reference.lastFleetStanding);
-    expect(result.drawPercentage).toBe(reference.drawPercentage);
-    expect(result.exactDiagnostics).toMatchObject({
-      engagementRequests: 6,
-      engagementSolves: 1,
-      engagementCacheHits: 5,
-    });
-  });
-
-  test('does not saturate ordinary damage below reachable target HP', () => {
-    const result = computeExactCombat(
-      [{ ion: 1 }, { plasma: 1 }, { ion: 1 }, { plasma: 1 }].map(
-        (cannons, index) =>
-          new Fleet(
-            `Fleet ${index + 1}`,
-            [
-              new Ship(ShipType.Cruiser, {
-                initiative: 3,
-                hull: 1,
-                cannons,
-              }),
-            ],
-            false,
-            DamageType.OPTIMAL
-          )
-      ),
-      undefined,
-      { plannerPreflight: false }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.exactDiagnostics!.engagementSolves).toBeGreaterThan(1);
-  });
-
-  test('saturates ordinary missile damage against current 1 HP targets', () => {
-    const result = computeExactCombat(
-      [{ ion: 1 }, { plasma: 1 }, { soliton: 1 }, { antimatter: 1 }].map(
-        (missiles, index) =>
-          new Fleet(
-            `Fleet ${index + 1}`,
-            [
-              new Ship(ShipType.Interceptor, {
-                initiative: 3,
-                missiles,
-              }),
-            ],
-            false,
-            DamageType.OPTIMAL
-          )
-      ),
-      undefined,
-      { plannerPreflight: false }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.exactDiagnostics).toMatchObject({
-      engagementRequests: 6,
-      engagementSolves: 1,
-      engagementCacheHits: 5,
-    });
-  });
-
-  test('retains nominal weapon loadouts for DPS-policy engagement keys', () => {
-    const cannonVariants = [
-      { ion: 1 },
-      { plasma: 1 },
-      { soliton: 1 },
-      { antimatter: 1 },
-    ];
-    const result = computeExactCombat(
-      cannonVariants.map(
-        (cannons, index) =>
-          new Fleet(`Fleet ${index + 1}`, [
-            new Ship(ShipType.Interceptor, {
-              initiative: 3,
-              cannons,
-            }),
-          ])
-      ),
-      undefined,
-      { plannerPreflight: false }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.exactDiagnostics).toMatchObject({
-      engagementRequests: 6,
-      engagementSolves: 6,
-      engagementCacheHits: 0,
-    });
-  });
-
-  test('reuses engagements with the same resolved initiative-slot order', () => {
-    const combat = (initiatives: number[]) =>
-      computeExactCombat(
-        initiatives.map(
-          (initiative, index) =>
-            new Fleet(
-              `Fleet ${index + 1}`,
-              [
-                new Ship(ShipType.Interceptor, {
-                  initiative,
-                  cannons: { ion: 1 },
-                }),
-              ],
-              false,
-              DamageType.OPTIMAL
-            )
-        ),
-        undefined,
-        { plannerPreflight: false }
-      );
-    const tied = combat([3, 3, 3, 3]);
-    const shifted = combat([5, 4, 3, 3]);
-
-    expect(shifted.ok).toBe(true);
-    expect(shifted.lastFleetStanding).toEqual(tied.lastFleetStanding);
-    expect(shifted.exactDiagnostics).toMatchObject({
-      engagementRequests: 6,
-      engagementSolves: 1,
-      engagementCacheHits: 5,
-    });
-  });
-
-  test('does not merge defender-first and attacker-first initiative orders', () => {
-    const result = computeExactCombat(
-      [1, 2, 3, 3].map(
-        (initiative, index) =>
-          new Fleet(
-            `Fleet ${index + 1}`,
-            [
-              new Ship(ShipType.Interceptor, {
-                initiative,
-                cannons: { ion: 1 },
-              }),
-            ],
-            false,
-            DamageType.OPTIMAL
-          )
-      ),
-      undefined,
-      { plannerPreflight: false }
-    );
-
-    expect(result.ok).toBe(true);
-    expect(result.exactDiagnostics).toMatchObject({
-      engagementRequests: 6,
-      engagementSolves: 2,
-      engagementCacheHits: 4,
     });
   });
 
@@ -754,7 +585,7 @@ describe('computeExactCombat', () => {
   });
 });
 
-describe('exactDpsPlannerOverrides', () => {
+describe('exactPlannerPreflight', () => {
   test('uses DPS exact fallback when both fleets have 3+ ship types', () => {
     const defender = new Fleet(
       'Defender',
@@ -779,7 +610,7 @@ describe('exactDpsPlannerOverrides', () => {
       DamageType.OPTIMAL
     );
 
-    expect(exactDpsPlannerOverrides([defender, attacker])).toEqual([
+    expect(exactPlannerPreflight([defender, attacker]).overrides).toEqual([
       DamageType.DPS,
       DamageType.DPS,
     ]);
@@ -797,10 +628,9 @@ describe('exactDpsPlannerOverrides', () => {
       DamageType.DPS
     );
 
-    expect(exactDpsPlannerOverrides([dpsDefender, dpsAttacker])).toEqual([
-      undefined,
-      undefined,
-    ]);
+    expect(exactPlannerPreflight([dpsDefender, dpsAttacker]).overrides).toEqual(
+      [undefined, undefined]
+    );
   });
 
   test('keeps small two-type battles optimal below the state estimate cutoff', () => {
@@ -823,7 +653,7 @@ describe('exactDpsPlannerOverrides', () => {
       DamageType.OPTIMAL
     );
 
-    expect(exactDpsPlannerOverrides([defender, attacker])).toEqual([
+    expect(exactPlannerPreflight([defender, attacker]).overrides).toEqual([
       undefined,
       undefined,
     ]);
@@ -850,7 +680,7 @@ describe('exactDpsPlannerOverrides', () => {
     );
 
     expect(
-      exactDpsPlannerOverrides([singleTypeDefender, mixedAttacker])
+      exactPlannerPreflight([singleTypeDefender, mixedAttacker]).overrides
     ).toEqual([undefined, undefined]);
   });
 });

@@ -5,6 +5,7 @@ import { CombatSimulator } from './combat-simulator';
 import { BattleModel } from './battle-state';
 import { DEFAULT_CAPS, WinProbabilitySolver } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
+import { outcomeProbabilities } from './test-helpers';
 
 function seededD6(seed: number): () => number {
   let state = seed >>> 0;
@@ -57,7 +58,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
     expect(result.ok).toBe(true);
     expect(result.sweeps).toBe(1);
     expect(result.winProbability).toBeCloseTo(5 / 11, 12);
-    expect(solver.solveOutcome().pAttacker).toBeCloseTo(5 / 11, 12);
+    expect(outcomeProbabilities(solver).pAttacker).toBeCloseTo(5 / 11, 12);
   });
 
   test('a slow healing cycle is solved exactly instead of failing at the sweep cap', () => {
@@ -88,7 +89,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
     expect(result.ok).toBe(true);
     expect(result.sweeps).toBe(1);
     expect(result.winProbability).toBeCloseTo(1, 9);
-    const outcome = solver.solveOutcome();
+    const outcome = outcomeProbabilities(solver);
     expect(outcome.ok).toBe(true);
     expect(outcome.pAttacker).toBeCloseTo(1, 9);
     expect(outcome.residual).toBeLessThan(1e-9);
@@ -190,11 +191,11 @@ describe('WinProbabilitySolver (policy mode)', () => {
 
       expect(solver.solve().ok).toBe(true);
       timestamp = 1;
-      const outcome = solver.solveOutcome();
+      const outcome = solver.solveTerminalDistribution();
 
       expect(outcome.ok).toBe(false);
       expect(outcome.reason).toBe('time budget exceeded');
-      expect(outcome.pAttacker).toBeNaN();
+      expect(outcome.entries).toEqual([]);
     });
   });
 

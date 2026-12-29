@@ -134,23 +134,6 @@ export type SolveResult = {
   reason?: string;
 };
 
-type OutcomeResult = {
-  ok: boolean;
-  reason?: string;
-  // Exact probabilities of each battle outcome. pDefender includes the
-  // non-terminating residual (the engine's round cap awards those to the
-  // defender); `residual` reports how much that was.
-  pAttacker: number;
-  pDefender: number;
-  pDraw: number;
-  residual: number;
-  // Expected surviving ship counts by type, conditioned on that side winning.
-  attackerSurvivors: Partial<Record<string, number>>;
-  defenderSurvivors: Partial<Record<string, number>>;
-  survivorDistribution: SurvivorComposition[];
-  states: number;
-};
-
 type TerminalDistributionEntry = {
   probability: number;
   outcome: Terminal;
@@ -162,14 +145,10 @@ export type TerminalDistributionResult = {
   ok: boolean;
   reason?: string;
   entries: TerminalDistributionEntry[];
+  // Mass that never terminates. It belongs to the defender, matching the
+  // engine's round cap.
   residual: number;
   states: number;
-};
-
-type SurvivorComposition = {
-  probability: number;
-  attackerSurvivors: Partial<Record<string, number>>;
-  defenderSurvivors: Partial<Record<string, number>>;
 };
 
 export type SolverGraphStats = {
@@ -250,10 +229,9 @@ function solveLinearSystem(
  *  - defender: V = P(reach AttackerWins ∪ Draw), decisions take min, W = 1 − V.
  * Non-terminating mass converges to 0, correctly crediting the defender.
  *
- * solveOutcome() additionally pushes probability mass forward through the graph
- * under the solved policy, yielding the full outcome distribution (attacker /
- * defender / draw) and expected survivors — the exact replacement for a
- * Monte Carlo run.
+ * solveTerminalDistribution() additionally pushes probability mass forward
+ * through the graph under the solved policy, yielding the probability of every
+ * way the battle can end — the exact replacement for a Monte Carlo run.
  *
  * Graph storage is flat: node i owns edges [nodeEdgeStart[i], nodeEdgeEnd[i])
  * and edge e owns option nodes [edgeOptionStart[e], edgeOptionStart[e + 1]).
@@ -283,7 +261,6 @@ export class WinProbabilitySolver {
   private values: Float64Array = new Float64Array(0);
   private initialIndex = -1;
   private solved: SolveResult | null = null;
-  private outcome: OutcomeResult | null = null;
   private terminalDistribution: TerminalDistributionResult | null = null;
   // Absolute time (ms) the solve must finish by; set in solve().
   private deadline = Infinity;
@@ -350,18 +327,7 @@ export class WinProbabilitySolver {
     return this.solved;
   }
 
-  // Exact outcome distribution + expected survivors under the solved policy.
-  solveOutcome(): OutcomeResult {
-    if (this.outcome) return this.outcome;
-    const solved = this.solve();
-    if (!solved.ok) {
-      this.outcome = this.outcomeFailure(solved.reason ?? 'solve failed');
-      return this.outcome;
-    }
-    this.outcome = this.propagateForward();
-    return this.outcome;
-  }
-
+  // Every way the battle can end, with its probability, under the solved policy.
   solveTerminalDistribution(): TerminalDistributionResult {
     if (this.terminalDistribution) return this.terminalDistribution;
     const solved = this.solve();
@@ -983,87 +949,6 @@ export class WinProbabilitySolver {
     return optionNode[from];
   }
 
-  // Pushes probability mass forward from the initial state under the solved
-  // policy, accumulating mass at terminal nodes. Cycles shed mass geometrically
-  // into terminals; whatever is still circulating after the step cap becomes
-  // `residual` and is credited to the defender (round-cap semantics).
-  private propagateForward(): OutcomeResult {
-    const propagated = this.propagateTerminalMass();
-    if (!propagated.ok) return this.outcomeFailure(propagated.reason);
-    const { absorbed, residual } = propagated;
-    const n = this.nodeCount;
-
-    let pAttacker = 0;
-    let pDefenderTerm = 0;
-    let pDraw = 0;
-    const attackerSurvivors: Record<string, number> = {};
-    const defenderSurvivors: Record<string, number> = {};
-    const compositionMass = new Map<string, SurvivorComposition>();
-    for (let i = 0; i < n; i++) {
-      if (i % DEADLINE_CHECK_INTERVAL === 0 && this.timeBudgetExceeded()) {
-        return this.outcomeFailure('time budget exceeded');
-      }
-      const m = absorbed[i];
-      if (m === 0) continue;
-      const terminal = this.terminalInfo.get(i)!;
-      const attackerCounts = this.model.survivorsByType('A', terminal.hpA);
-      const defenderCounts = this.model.survivorsByType('D', terminal.hpB);
-      const compositionKey = this.compositionKey(
-        attackerCounts,
-        defenderCounts
-      );
-      const existing = compositionMass.get(compositionKey);
-      if (existing) {
-        existing.probability += m;
-      } else {
-        compositionMass.set(compositionKey, {
-          probability: m,
-          attackerSurvivors: attackerCounts,
-          defenderSurvivors: defenderCounts,
-        });
-      }
-
-      if (terminal.outcome === 'AttackerWins') {
-        pAttacker += m;
-        for (const [type, count] of Object.entries(attackerCounts)) {
-          attackerSurvivors[type] = (attackerSurvivors[type] ?? 0) + m * count!;
-        }
-      } else if (terminal.outcome === 'DefenderWins') {
-        pDefenderTerm += m;
-        for (const [type, count] of Object.entries(defenderCounts)) {
-          defenderSurvivors[type] = (defenderSurvivors[type] ?? 0) + m * count!;
-        }
-      } else {
-        pDraw += m;
-      }
-    }
-    if (this.timeBudgetExceeded()) {
-      return this.outcomeFailure('time budget exceeded');
-    }
-    // Condition survivor sums on the winning mass (residual carries no
-    // survivor information, so it is excluded from the defender average).
-    for (const type of Object.keys(attackerSurvivors)) {
-      attackerSurvivors[type] /= pAttacker;
-    }
-    for (const type of Object.keys(defenderSurvivors)) {
-      defenderSurvivors[type] /= pDefenderTerm;
-    }
-
-    return {
-      ok: true,
-      pAttacker,
-      pDefender: pDefenderTerm + residual,
-      pDraw,
-      residual,
-      attackerSurvivors,
-      defenderSurvivors,
-      survivorDistribution: Array.from(compositionMass.values()).sort(
-        (a, b) => b.probability - a.probability
-      ),
-      states: this.nodeCount,
-    };
-  }
-
   // Moves mass sitting on one state to its successors under the solved policy
   // (or into `absorbed` at a terminal). Counts its work like nodeValue.
   private pushMass(
@@ -1082,7 +967,7 @@ export class WinProbabilitySolver {
     const prob = this.edgeProb.data;
     const optionStart = this.edgeOptionStart.data;
     const optionNode = this.optionNode.data;
-    const role = this.roleOfTag(this.nodeRole.data[i]);
+    const role = this.roleOf(i);
     for (let e = edgeStart; e < end; e++) {
       const targetIdx = role
         ? this.chooseOption(optionStart[e], optionStart[e + 1], role)
@@ -1172,29 +1057,8 @@ export class WinProbabilitySolver {
     };
   }
 
-  private roleOfTag(tag: number): Role | null {
-    if (tag === ROLE_A) return 'A';
-    if (tag === ROLE_D) return 'D';
-    return null;
-  }
-
   private timeBudgetExceeded(): boolean {
     return this.deadline !== Infinity && this.now() >= this.deadline;
-  }
-
-  private outcomeFailure(reason: string): OutcomeResult {
-    return {
-      ok: false,
-      reason,
-      pAttacker: NaN,
-      pDefender: NaN,
-      pDraw: NaN,
-      residual: NaN,
-      attackerSurvivors: {},
-      defenderSurvivors: {},
-      survivorDistribution: [],
-      states: this.nodeCount,
-    };
   }
 
   private terminalDistributionFailure(
@@ -1207,17 +1071,5 @@ export class WinProbabilitySolver {
       residual: NaN,
       states: this.nodeCount,
     };
-  }
-
-  private compositionKey(
-    attackerSurvivors: Partial<Record<string, number>>,
-    defenderSurvivors: Partial<Record<string, number>>
-  ): string {
-    const side = (counts: Partial<Record<string, number>>): string =>
-      Object.entries(counts)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([type, count]) => `${type}:${count}`)
-        .join(',');
-    return `A:${side(attackerSurvivors)}|D:${side(defenderSurvivors)}`;
   }
 }
