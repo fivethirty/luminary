@@ -49,10 +49,8 @@ describe('Battle', () => {
     });
 
     test("a dropped phase does not defer the round's last phases past the heal", () => {
-      // The defender's Dreadnought destroys the attacker's Interceptor, whose
-      // phase is then dropped mid-round. The defender's slow Interceptor must
-      // still fire in that round, before the end-of-round heal (RB p.18: an
-      // Engagement Round activates every ship type once).
+      // The destroyed Interceptor's phase is dropped, but the defender's must
+      // still fire before healing (RB p.18).
       const attacker = new Fleet('Attacker', [
         ship(
           { initiative: 3, cannons: { ion: 1 } },
@@ -93,9 +91,7 @@ describe('Battle', () => {
 
       new Battle(attacker, defender).fight();
 
-      // Round 1: D4 fires (four phases queued), the destroyed A3 Interceptor's
-      // phase resolves with no dice and is dropped, A3 Cruiser fires, then D1
-      // fires before both fleets heal. Round 2 repeats with three phases.
+      // Round 1 has four phases. The destroyed Interceptor's is then dropped.
       expect(log.slice(0, 9)).toEqual([
         'Defender:4',
         'Attacker:3',
@@ -200,9 +196,7 @@ describe('Battle', () => {
     });
 
     test('rift cannons destroy the biggest rift ship', () => {
-      // The Interceptor activates first and its rift die misses; the Cruiser
-      // activation's two self-damage dice then destroy the biggest rift ship
-      // they can rather than the Interceptor.
+      // The Cruiser's self-damage destroys the biggest rift ship it can.
       const riftInt = ship(
         {
           rift: 1,
@@ -396,8 +390,6 @@ describe('Battle', () => {
       expect(defender.isAlive()).toBe(false);
     });
 
-    // Missiles fire exactly once because they live only in the phase queue; a
-    // resumed queue that omits them must not re-fire them.
     describe('missiles do not re-fire on resume', () => {
       const buildFleets = () => {
         const attacker = ship(
@@ -445,8 +437,7 @@ describe('Battle', () => {
       test('cannon-only queue: missiles stay silent, defender survives to win', () => {
         const { attackerFleet, defenderFleet, cannonPhases } = buildFleets();
         const battle = new Battle(attackerFleet, defenderFleet);
-        // Without the 8-damage missile salvo the attacker only chips 1 HP, then
-        // the defender's antimatter kills it.
+        // Without the missiles, the attacker only deals 1 damage and then dies.
         const result = battle.resumeFight(cannonPhases);
         expect(result.outcome).toBe(BattleOutcome.Defender);
       });

@@ -247,8 +247,7 @@ describe('BattleModel', () => {
 
       expect(exp.kind).toBe('move');
       if (exp.kind !== 'move') return;
-      // Identical targets are interchangeable, but two ion hits can still be
-      // concentrated (0/2) or spread (1/1): a real choice the defender owns.
+      // Two hits can be concentrated (0/2) or spread (1/1).
       expect(exp.decisionRole).toBe('D');
       const twoHits = exp.edges.find((edge) => edge.options.length > 1);
       expect(twoHits).toBeDefined();
@@ -259,8 +258,7 @@ describe('BattleModel', () => {
     });
 
     test('optimal mode offers every kill count for a lethal volley against identical targets', () => {
-      // Two one-HP interceptors; every ion hit destroys one. Two hits can kill
-      // one interceptor or both, and the defender chooses between them.
+      // Two hits can kill one interceptor or both.
       const target = () =>
         new Ship(ShipType.Interceptor, { initiative: 2, cannons: { ion: 1 } });
       const model = new BattleModel(
@@ -287,9 +285,7 @@ describe('BattleModel', () => {
     });
 
     test('optimal mode keeps every kill choice when identical targets have unequal HP', () => {
-      // One soliton hit destroys either cruiser. Killing the damaged one leaves
-      // a full-HP survivor; killing the healthy one leaves a 1-HP survivor.
-      // Both successors must reach the decision node.
+      // Killing either cruiser leaves a different survivor.
       const cruiser = () =>
         new Ship(ShipType.Cruiser, {
           initiative: 2,
@@ -329,9 +325,7 @@ describe('BattleModel', () => {
     });
 
     test('ignores the Antimatter Splitter for NPC rosters', () => {
-      // An advanced Guardian carries an antimatter cannon. Unsplit, its single
-      // die destroys at most one 1-HP interceptor per activation; split into
-      // four 1-damage shots it could destroy three. NPCs never own the tech.
+      // Split into four shots, its one die could destroy three interceptors.
       const model = new BattleModel(
         Array.from(
           { length: 3 },
@@ -408,7 +402,6 @@ describe('BattleModel', () => {
         false,
         false
       );
-      // Advance to the attacker's slot (slot 1).
       const atAttacker: WorkingState = { hpA: [1], hpB: [1], slot: 1 };
       const exp = model.expand(atAttacker, CTX);
       expect(exp.kind).toBe('move');
@@ -422,9 +415,7 @@ describe('BattleModel', () => {
       const terminalOpt = terminalEdge.options[0] as { terminal: string };
       expect(terminalOpt.terminal).toBe('AttackerWins');
 
-      // The miss branch (5/6) wraps the cannon cycle. The defender's slot 0
-      // has no dice (its ship is unarmed), so that pass-through is skipped and
-      // the successor is the attacker's slot again.
+      // A miss wraps past the unarmed defender, back to the attacker.
       const missEdge = exp.edges.find((e) => e.prob > 0.5)!;
       expect(missEdge.prob).toBeCloseTo(5 / 6, 12);
       const loop = missEdge.options[0] as { state: WorkingState };
@@ -465,9 +456,7 @@ describe('BattleModel', () => {
         state: { hpA: [1], hpB: [2, 1], slot: 2 },
       });
 
-      // With the armed defender dead, D2 and D1 are both dice-less: the walk
-      // wraps (stalemate does not fire, the attacker still has a cannon) and
-      // returns to A3.
+      // With the armed defender dead, the walk wraps back to A3.
       const late = model.expand({ hpA: [1], hpB: [2, 0], slot: 0 }, CTX);
       expect(late.kind).toBe('move');
       if (late.kind !== 'move') return;
@@ -495,9 +484,7 @@ describe('BattleModel', () => {
   });
   describe('damage type selection', () => {
     test('inherent NPC rosters use NPC targeting whatever the caller selects', () => {
-      // Two ancients (NPC hulls) face a mixed player fleet. Optimal or DPS
-      // selected for the ancients must not create defender decisions or
-      // change their targeting; the player side keeps its selection.
+      // Selecting DPS or Optimal must not change how the ancients target.
       const ancients = () => [
         new Ship(ShipType.Ancient, {
           initiative: 2,
@@ -544,8 +531,7 @@ describe('BattleModel', () => {
           selected
         );
         expect(expandAll(overridden)).toBe(expandAll(inferred));
-        // The ancients' targets are heterogeneous, so a DPS or optimal
-        // selection that took effect would make their slot a decision node.
+        // A selection that took effect would make this a decision.
         const defenderSlot = overridden.findSlot('D', 2, false);
         expect(defenderSlot).toBeGreaterThanOrEqual(0);
         const defenderExp = overridden.expand(
@@ -560,12 +546,9 @@ describe('BattleModel', () => {
   });
 
   describe('transition templates', () => {
-    // A warmed model must reproduce what a fresh model computes for a raw
-    // roster layout it has never seen. On the canonical-code path the
-    // transition template hands out representative HP vectors, so successors
-    // are compared canonically; on the raw-key path (a planner ordering that
-    // can tie ships of different configurations) templates are disabled and
-    // the raw vectors must match exactly.
+    // A model that has seen other layouts must match a new one. Reused
+    // templates may list identical ships in another order, so those are
+    // compared by key.
     const groupOrderFree = (model: BattleModel): boolean[] =>
       Array.from(
         (
@@ -602,8 +585,6 @@ describe('BattleModel', () => {
       const slot = warmed.findSlot('A', 3, false);
       expect(slot).toBeGreaterThanOrEqual(0);
       const hpA = warmed.initialState().hpA;
-      // Warm the memo with the first layout, then replay every other layout
-      // of the same per-group HP multisets against a fresh model.
       expandJson(warmed, { hpA, hpB: layouts[0], slot });
       expect(groupOrderFree(warmed)).toEqual([expectGroupOrderFree]);
       for (const hpB of layouts.slice(1)) {
@@ -650,11 +631,8 @@ describe('BattleModel', () => {
       );
     });
 
-    // Transition templates are keyed by the shooter's living dice ships, its
-    // minimum living shield when shields are mixed, and its whole canonical HP
-    // for missile or rift slots. Permuting the shooter's raw layout, or moving
-    // between shooter states that share a factor, must give a fresh model's
-    // canonical expansion.
+    // Shooters that differ only in ways the dice and targeting ignore share a
+    // template.
     function checkShooterLayouts(
       make: () => Ship[],
       shooterLayouts: number[][],
@@ -711,8 +689,7 @@ describe('BattleModel', () => {
         ),
         new Ship(ShipType.Interceptor, { initiative: 2, cannons: { ion: 1 } }),
       ];
-      // Rift self-damage lands on the shooter's own ships, so the factor holds
-      // the shooter's canonical HP and permuted layouts share a template.
+      // Rift self-damage hits the shooter's own ships.
       checkShooterLayouts(
         rift,
         [
@@ -743,8 +720,8 @@ describe('BattleModel', () => {
             })
         ),
       ];
-      // The shooter's minimum living shield changes DPS priorities: states
-      // with a living unshielded cruiser and states without one must not share.
+      // DPS targeting reads the shooter's lowest shield, so these must not
+      // share.
       checkShooterLayouts(
         mixedShields,
         [
@@ -773,8 +750,7 @@ describe('BattleModel', () => {
           cannons: { ion: 1 },
         }),
       ];
-      // Missile slots read the shooter's other living missile ships through
-      // the phase tail, so the factor holds the shooter's canonical HP.
+      // Missile slots also depend on the shooter's other missile ships.
       const warmed = new BattleModel(missiles(), missiles(), false, false);
       const missileSlot = warmed.findSlot('A', 3, true);
       expect(missileSlot).toBeGreaterThanOrEqual(0);
@@ -793,9 +769,7 @@ describe('BattleModel', () => {
     });
 
     test('raw-key path: groups that differ only in hull can tie', () => {
-      // Same weapons, computers, initiative and type: the DPS ordering ties
-      // whenever a hull-1 and a hull-2 cruiser share remaining HP, so the
-      // states must be expanded one by one.
+      // These cruisers differ only in hull, so DPS can tie them.
       const make = (): Ship[] => [
         new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } }),
         ...Array.from(

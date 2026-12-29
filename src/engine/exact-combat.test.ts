@@ -17,9 +17,7 @@ function solved(fleets: Fleet[], caps?: SolverCaps) {
 
 describe('outcome probabilities', () => {
   test('closed-form 1v1 duel: exact outcome split and survivors', () => {
-    // Both fire at initiative 3 (defender first), 1 HP, per-shot kill 1/6.
-    // P(attacker) = 5/11, P(defender) = 6/11, draws impossible, and the winner
-    // always survives with exactly its one interceptor.
+    // Each shot hits on a 6, and the defender fires first: 5/11 and 6/11.
     const make = () => [
       new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } }),
     ];
@@ -134,7 +132,7 @@ describe('two-fleet computeExactCombat', () => {
       new Fleet('Enemy', buildShips(matchup.enemy)),
       new Fleet('Player', buildShips(matchup.player), false, DamageType.OPTIMAL)
     );
-    // This initiative trap has a +57.86pp targeting gap between the two modes.
+    // The two kinds of targeting differ by 57.86 points.
     expect(
       optimal.lastFleetStanding['Player'] - dps.lastFleetStanding['Player']
     ).toBeGreaterThan(0.2);
@@ -302,8 +300,7 @@ describe('two-fleet computeExactCombat', () => {
         new Fleet('D', make()),
         new Fleet('A', make())
       );
-      // Every ion hit kills a one-HP interceptor, so assignment choices exist
-      // but have no value, and all three formulations agree.
+      // Every hit kills, so target choices do not matter.
       const oneSided = computeExactBattle(
         new Fleet('D', make()),
         new Fleet('A', make(), false, DamageType.OPTIMAL)
@@ -319,8 +316,7 @@ describe('two-fleet computeExactCombat', () => {
     });
 
     test('one mixed side keeps the non-trivial optimizer and solves exactly', () => {
-      // Every hit kills a one-HP attacker ship, so the defender's choices are
-      // worthless; the attacker (facing a mixed defender) keeps its optimal mode.
+      // Every hit kills, so the defender's choices do not matter.
       const bothOptimal = computeExactBattle(
         new Fleet('D', mixed(), false, DamageType.OPTIMAL),
         new Fleet(
@@ -425,10 +421,8 @@ describe('computeExactCombat', () => {
       1
     );
 
-    // The two defender-win paths have the same final survivor composition,
-    // but different fleets fought (and destroyed ships) in the first battle.
-    // Keep them distinct for reputation attribution without changing the
-    // aggregate defender win probability above.
+    // The same survivors, but different first battles, which reputation depends
+    // on.
     expect(result.survivorDistribution).toHaveLength(4);
     const defenderWins = result.survivorDistribution.filter(
       (entry) => entry.survivors['Defender'][ShipType.Interceptor] === 1

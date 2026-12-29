@@ -16,11 +16,8 @@ import {
 } from '@ui/share-code';
 import type { FleetState, ShipTypeConfig, SimulationResults } from '@ui/state';
 
-// Battle setups are shared as `#5<code>`: the first character is the format
-// version and share-code.ts defines the rest. Links are short-lived, so only
-// the current version is read; others are rejected rather than misread.
-//
-// A decoded battle is only what the link says. replaceFleets makes it legal.
+// `#5<code>`, where 5 is the version. Links are short-lived, so older versions
+// are rejected.
 const SHARE_VERSION = '5';
 
 function codedShip(shipType: ShipTypeConfig, factionId: FactionId): CodedShip {
@@ -60,10 +57,8 @@ function isDefaultFleet(fleet: CodedFleet): boolean {
   );
 }
 
-// A hash stays in the browser: the server never sees it.
 export function encodeBattleHash(fleets: FleetState[]): string {
   const coded = fleets.slice(0, MAX_FLEETS).map(codedFleet);
-  // Untouched fleets at the end carry no information.
   while (coded.length > 0 && isDefaultFleet(coded[coded.length - 1])) {
     coded.pop();
   }
@@ -71,7 +66,6 @@ export function encodeBattleHash(fleets: FleetState[]): string {
   return `#${SHARE_VERSION}${encodeBattleCode(coded)}`;
 }
 
-/** Reads a link's battle, to be loaded with replaceFleets. */
 export function parseBattleHash(hash: string): FleetState[] | null {
   const prefix = `#${SHARE_VERSION}`;
   if (!hash.startsWith(prefix)) return null;
@@ -89,8 +83,8 @@ function decodedFleet(
 ): FleetState {
   const faction = coded?.factionId ?? '';
   const npc = faction === ANCIENTS;
-  // Ships at 0 are left out of links, but an Ancients fleet is known by its
-  // ships, so give an empty one a ship to be known by.
+  // An Ancients fleet is known by its ships, so an empty one still needs one in
+  // its link.
   const ships: CodedShip[] =
     npc && coded?.ships.length === 0
       ? [{ preset: 'ancient', quantity: 0 }]
@@ -134,9 +128,7 @@ function oddsBar(probability: number): string {
   return '█'.repeat(filled) + '░'.repeat(BAR_WIDTH - filled);
 }
 
-// A plain-text battle report sized for chat: a one-line matchup, a fenced
-// monospace block with the odds bars, and the share URL left bare so chat
-// clients unfurl it.
+// The link is left outside the code block so chat apps preview it.
 export function formatChatReport(
   fleets: FleetState[],
   results: SimulationResults,

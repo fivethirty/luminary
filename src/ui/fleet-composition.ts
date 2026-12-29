@@ -48,7 +48,6 @@ export function formatCompactFleetComposition(
     .join(',');
 }
 
-/** Surviving ship types with their counts, in the fleet's own order. */
 export function survivorsInFleetOrder(
   fleet: { shipTypes: readonly { type: string }[] } | undefined,
   survivors: Record<string, number>

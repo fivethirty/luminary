@@ -49,8 +49,7 @@ describe('calculatePopulationBombardment', () => {
       outcomes
     );
 
-    // The attacker's +1 Computer makes its Ion Cannon hit on 5 or 6. Its four
-    // Antimatter Missiles do not fire against population.
+    // The Ion Cannon hits on 5 or 6. Missiles do not fire at population.
     expect(bucket(result.byAttacker.attacker, 0).exactProbability).toBeCloseTo(
       0.75,
       12
@@ -165,8 +164,7 @@ describe('calculatePopulationBombardment', () => {
       outcomes
     );
 
-    // First hits for 1 on a natural 6; second hits for 2 on rolls 2..6 thanks
-    // to its +4 Computer. Each row also includes the chance another fleet wins.
+    // The first hits for 1 on a 6, the second for 2 on 2 to 6.
     expect(bucket(result.byAttacker.first, 1).atLeastProbability).toBeCloseTo(
       1 / 15,
       12
@@ -364,8 +362,7 @@ describe('calculatePopulationBombardment', () => {
   });
 
   test('counts cubes lost with destroyed defender Orbitals', () => {
-    // An Exiles Orbital fights as a ship and its cube leaves with it, so a
-    // two-cube sector needs only one more hit after the Orbital dies.
+    // The Orbital's cube is lost with it, so one more hit is enough.
     const defender = new Fleet('defender', [
       new Ship(ShipType.Orbital, { hull: 2, cannons: { ion: 1 } }),
     ]);

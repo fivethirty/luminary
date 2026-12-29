@@ -11,8 +11,7 @@ type CombatSimulationResult = CombatOutcomeSummary & {
 };
 
 type CombatSimulationOptions = {
-  // A timestamp on the same clock as `now`. Past it, the simulator returns the
-  // battles it has finished so far.
+  // Past this time, returns the battles finished so far.
   deadline?: number;
   now?: () => number;
 };

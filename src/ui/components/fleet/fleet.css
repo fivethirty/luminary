@@ -10,7 +10,7 @@
 }
 
 .fleet .fleet-header {
-  /* Fleet colors are light, so the controls on them turn dark like the title. */
+  /* Fleet colors are light, so controls on them are dark. */
   --control-shade: var(--control-shade-on-accent);
   --select-chevron: var(--select-chevron-on-accent);
   --control-text: var(--color-on-accent);
@@ -73,8 +73,7 @@
     flex: 0 0 auto;
   }
 
-  /* Both settings share one row here, so the dropdown goes without its name.
-     It drops to its own line only when its choice is too long to fit. */
+  /* One row, unless the choice is too long to fit. */
   .fleet-tech {
     flex-wrap: wrap;
     column-gap: var(--space-xs);

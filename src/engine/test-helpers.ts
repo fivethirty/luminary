@@ -9,7 +9,6 @@ export function ship(
   return rollD6 ? new Ship(type, config, rollD6) : new Ship(type, config);
 }
 
-/** Who wins how often, from every way the battle can end. */
 export function outcomeProbabilities(solver: WinProbabilitySolver) {
   const { ok, entries, residual } = solver.solveTerminalDistribution();
   const total = (outcome: string) =>

@@ -17,8 +17,7 @@ function seededD6(seed: number): () => number {
 
 describe('WinProbabilitySolver (policy mode)', () => {
   test('closed-form 1v1 interceptor duel: attacker wins 5/11', () => {
-    // Both fire at initiative 3 (defender first), 1 HP, per-shot kill 1/6.
-    // W = (5/6)(1/6) + (5/6)(5/6)W ⇒ W = 5/11.
+    // Each shot hits on a 6: W = (5/6)(1/6) + (5/6)(5/6)W, so W = 5/11.
     const make = () =>
       new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } });
     const model = new BattleModel([make()], [make()], false, false);
@@ -39,10 +38,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
   });
 
   test('healing plasma duel solves its all-miss cycle exactly: 5/11', () => {
-    // A plasma hit (roll 6 only) kills a 2-HP cruiser outright, so healing
-    // never applies and the only cycle is the round in which both miss. That
-    // decision-free cycle is solved as a linear system, so the value is the
-    // closed form to machine precision rather than to the sweep tolerance.
+    // The only cycle is both missing, which is solved exactly.
     const make = () =>
       new Ship(ShipType.Cruiser, {
         initiative: 2,
@@ -62,12 +58,8 @@ describe('WinProbabilitySolver (policy mode)', () => {
   });
 
   test('a slow healing cycle is solved exactly instead of failing at the sweep cap', () => {
-    // Six interceptors versus an unarmed dreadnought that heals back to full
-    // every round unless every shot lands: the kill probability per round is
-    // (5/6)(5/6)(4/6)(1/6)^3 = 100/46656. The whole-graph sweep needed about
-    // 7,900 sweeps to get within tolerance and a stricter per-component stop
-    // would exceed the 10,000-sweep cap; the exact solve needs one pass and
-    // returns the least fixed point, in which the attacker eventually wins.
+    // The kill chance each round is 100/46656, which would take thousands of
+    // sweeps.
     const computers = [4, 4, 3, 0, 0, 0];
     const solver = new WinProbabilitySolver(
       new BattleModel(
@@ -96,11 +88,7 @@ describe('WinProbabilitySolver (policy mode)', () => {
   });
 
   test('decision ties within the tolerance resolve to the lowest option', () => {
-    // chooseOption is the policy the forward pass follows.
-    // Values that differ by less than DECISION_TIE_EPSILON are iteration
-    // residuals, not preferences, so the first such option must win for both
-    // roles regardless of which one carries the larger value. Options are
-    // ranges of the flat option array, so the test lays out five ranges.
+    // Tiny differences are rounding, so the first option wins.
     const make = () =>
       new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } });
     const solver = new WinProbabilitySolver(
@@ -189,7 +177,6 @@ describe('WinProbabilitySolver (policy mode)', () => {
       false,
       false
     );
-    // A 1-state cap forces the build to bail immediately.
     const solved = new WinProbabilitySolver(model, {
       perspective: 'A',
       assignments: 'minimax',
@@ -205,8 +192,6 @@ describe('WinProbabilitySolver (policy mode)', () => {
     expect(solved.reason).toContain('maxStates');
   });
 
-  // A coarse seeded cross-engine check for schedule, dice, missiles, and policy
-  // materialization. Focused deterministic tests own the exact semantics.
   describe('exact policy win probability matches simulation', () => {
     const ITERATIONS = 2_500;
     const noHeal = MATCHUPS.filter((m) => m.noHeal);

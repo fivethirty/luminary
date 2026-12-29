@@ -48,10 +48,8 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
   });
 
   test('spreading damage among identical ships is a real decision', () => {
-    // Reported from the app: 8 ion missiles (+6 computers) then two soliton
-    // cruisers against four identical hull-3 cruisers. A soliton hit deals 3,
-    // so the best missile volley kills one cruiser and puts one point on each
-    // survivor. DPS prefers two kills when enough missiles hit.
+    // Reported from the app. The best missile volley kills one cruiser and
+    // damages the rest, so soliton hits can finish them.
     const ships = (type: ShipType, config: ShipConfig, count: number) =>
       Array.from({ length: count }, () => new Ship(type, config));
     const attackerCruiser: ShipConfig = {
@@ -102,10 +100,7 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       9
     );
 
-    // Optimal values must not fall when the attacker brings more ships. The
-    // old single-configuration reduction broke this: adding a fifth cruiser
-    // kept the reduction (98.6%) while adding an interceptor removed it and
-    // dropped the attacker to the true 78.7%.
+    // More ships must not lower the odds. An old shortcut broke this.
     const fifthCruiser = new WinProbabilitySolver(
       new BattleModel(attacker(5), defender(), false, false),
       { perspective: 'A', assignments: 'minimax' }
@@ -135,10 +130,8 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
   });
 
   test('a lethal volley against damaged identical targets keeps the better kill', () => {
-    // Three ion missiles chip the two dreadnoughts, then one antimatter hit
-    // destroys either. Killing the healthy dreadnought and leaving the damaged
-    // one for the ion follow-up is the better line. A removed reduction kept
-    // only the roster-order kill and reported 0.1796, below the DPS policy.
+    // Killing the healthy dreadnought is better than killing the damaged one.
+    // An old shortcut missed it.
     const finisher: ShipConfig = {
       initiative: 3,
       computers: 2,
@@ -208,12 +201,8 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
 
     const result = solver.solve();
     expect(result.ok).toBe(true);
-    // Fixed point of the healing cycles; 0.478558661071 is the policy value
-    // (one-damage ion hits on identical two-HP healers give spreading no
-    // edge). Both sides decide every assignment, so the cyclic components
-    // hold decision nodes and are swept to the 1e-10 threshold instead of
-    // being solved as a linear system: the solved value and the
-    // forward-propagated attacker mass agree only to that tolerance.
+    // Optimal has no edge here, so this is the Max DPS value. Cycles with
+    // decisions are swept, so values agree to that tolerance.
     expect(result.winProbability).toBeCloseTo(0.478558661071, 9);
     expect(outcomeProbabilities(solver).pAttacker).toBeCloseTo(
       result.winProbability,
@@ -239,8 +228,7 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       assignments: 'minimax',
     });
 
-    // Single-option decision nodes on both sides are swept rather than solved
-    // as a linear system, so the values agree to the sweep tolerance only.
+    // Swept, so the values agree to that tolerance only.
     expect(fullyOptimal.solve().winProbability).toBeCloseTo(
       policy.solve().winProbability,
       10

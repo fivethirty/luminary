@@ -56,8 +56,7 @@ describe('battle code', () => {
     expect(decodeBattleCode(BATTLE_CODE)).toEqual(BATTLE);
   });
 
-  // Codes store only the parts that differ from these. If one changes, existing
-  // links would load a different ship: add a new version.
+  // If one changes, existing links load a different ship: add a new version.
   test('keeps the starting blueprints that codes depend on', () => {
     const starting = (factionId: FactionId) =>
       CODE_PRESETS.slice(0, 5).map((preset) =>

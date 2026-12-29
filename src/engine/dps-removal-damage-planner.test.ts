@@ -119,9 +119,7 @@ describe('DpsRemovalDamagePlanner', () => {
     });
 
     test('weights a rift cannon by its expected damage', () => {
-      // Two antimatter cannons at +1 computer against shield 0 deal 2.67
-      // expected damage per round; one rift die deals 1 on average, whatever
-      // the shields.
+      // 2.67 expected damage a round against 1.
       const riftCruiser = new Ship(ShipType.Cruiser, { hull: 1, rift: 1 });
       const dread = new Ship(ShipType.Dreadnought, {
         hull: 3,
@@ -133,9 +131,7 @@ describe('DpsRemovalDamagePlanner', () => {
       expect(planner.optimallySortShips([riftCruiser, dread], [], 0)[0]).toBe(
         dread
       );
-      // Without a target shield cannons count at nominal damage: two ion
-      // cannons (2) still outrank one rift die (1), where the old weight of 6
-      // would not.
+      // Two ion cannons (2) against one rift die (1).
       const ionInterceptor = new Ship(ShipType.Interceptor, {
         cannons: { ion: 2 },
       });

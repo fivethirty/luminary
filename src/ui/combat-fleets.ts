@@ -21,7 +21,7 @@ export interface CombatFleetInput {
   }>;
 }
 
-/** The ships that take part in the battle. Empty fleets sit out. */
+/** Empty fleets sit out. */
 export function snapshotCombatFleets(
   fleets: readonly FleetState[]
 ): CombatFleetInput[] {

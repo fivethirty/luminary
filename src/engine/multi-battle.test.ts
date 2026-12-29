@@ -127,8 +127,8 @@ describe('MultiBattle', () => {
     });
 
     test('records a fleet that retreats from its only battle, including after a draw', () => {
-      // attacker3's rift die destroys attacker2 and itself; attacker1 then
-      // attacks the defender without having fought, and neither side is armed.
+      // attacker3 destroys attacker2 and itself, so attacker1 has not fought
+      // before the stalemate.
       const unarmed = (name: string, type: ShipType) =>
         new Fleet(name, [new Ship(type, {}, GUARANTEED_MISS)]);
       const multiBattle = new MultiBattle([
@@ -149,9 +149,7 @@ describe('MultiBattle', () => {
     });
 
     test('does not record a retreat after an earlier engagement', () => {
-      // attacker2's missile destroys attacker1, then (firing again in the next
-      // engagement) only dents the unarmed Starbase, and the two stalemate: it
-      // retreats, but it fought attacker1 first.
+      // attacker2 destroys attacker1, then retreats from a stalemate.
       const multiBattle = new MultiBattle([
         new Fleet('defender', [
           new Ship(ShipType.Starbase, { hull: 2 }, GUARANTEED_MISS),

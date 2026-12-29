@@ -22,8 +22,8 @@ export function isNpcComposition(ships: readonly FleetShip[]): boolean {
 }
 
 /**
- * NPC ships may only defend. Structures cannot move, so in the game they only
- * defend too, but either side may field them here.
+ * Structures cannot move, so in the game they only defend, but either side may
+ * field them here.
  */
 export function isShipTypeAllowedForRole(
   type: ShipTypeValue,
@@ -66,7 +66,6 @@ const PLAYER_SHIP_TYPES = [
 ];
 const NPC_SHIP_TYPES = [ShipType.Ancient, ShipType.Guardian, ShipType.GCDS];
 
-/** Every ship a fleet can field, in the order its cards are shown. */
 export function rosterTypes(
   side: 'player' | 'npc',
   isDefender: boolean,
@@ -120,7 +119,6 @@ export function reconcileFactionStructure<T extends ConfiguredFleetShip>(
   return ships;
 }
 
-/** A fleet is either a player's or the Ancients'; each side's ships may mix. */
 export function areShipTypesCompatible(
   existingType: ShipTypeValue,
   addedType: ShipTypeValue

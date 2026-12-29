@@ -4,9 +4,7 @@ import { isNpcComposition } from '@game/fleet-rules';
 
 export const MAX_FLEETS = 7;
 
-// Fleet colors by battle position: Tokyo Night colors chosen to be easy to
-// tell apart. Headers put near-black text on the color itself, so keep every
-// one light enough to read it.
+// Tokyo Night colors. Titles on them are near-black, so keep them light.
 const FLEET_COLORS = [
   { color: '#ff9e64' }, // orange
   { color: '#6183bb' }, // blue

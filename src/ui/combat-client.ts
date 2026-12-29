@@ -47,8 +47,8 @@ type ActiveRequest = {
   reject: (reason: unknown) => void;
 };
 
-// Solves and simulates at the same time, so a battle too big to solve does not
-// have to wait for that to fail before it is simulated.
+// Starts both at once, so a battle too big to solve does not wait to be
+// simulated.
 export class BrowserCombatClient implements CombatClient {
   private readonly solver = new EngineWorker('solve');
   private readonly simulator = new EngineWorker('estimate');
@@ -85,15 +85,13 @@ export class BrowserCombatClient implements CombatClient {
   }
 }
 
-// A worker that stays alive between requests, so later requests run on warm
-// code. A request in flight cannot be interrupted, so cancelling it discards
-// that worker and the next request starts a fresh one.
+// Kept between requests so later ones run on warm code. Cancelling has to
+// discard it.
 class EngineWorker {
   private nextRequestId = 0;
   private worker?: Worker;
-  // Browsers report a worker script that cannot load either by throwing from
-  // the constructor or through a later error event. A worker that errors before
-  // any worker has answered is taken as the second case.
+  // A script that cannot load may throw or send an error event. An error before
+  // any answer is taken as that.
   private hasAnswered = false;
   private active?: ActiveRequest;
 
@@ -163,9 +161,7 @@ class EngineWorker {
   }
 }
 
-// Tests and browsers without Worker support retain the same combat contract.
-// Production browsers use BrowserCombatClient so expensive work stays off the
-// main thread.
+// For tests, and browsers without workers.
 export class InlineCombatClient implements CombatClient {
   private generation = 0;
 

@@ -9,9 +9,7 @@ export class Fleet {
   private readonly startsWithMixedShields: boolean;
   private readonly minShields: number;
   private readonly binnedDamageAssignment = new BinnedDamageAssignmentHelper();
-  // Antimatter Splitter is a player technology. NPC blueprints are fixed tiles
-  // that never research, so an NPC fleet ignores the flag (as it ignores the
-  // planner choice in getDamageType).
+  // NPC fleets cannot have the Antimatter Splitter.
   public readonly antimatterSplitter: boolean;
 
   constructor(
@@ -28,8 +26,6 @@ export class Fleet {
     this.minShields = Math.min(...this.ships.map((ship) => ship.shields));
   }
 
-  // The weapon methods fire one activation: the living ships at an initiative,
-  // optionally of one ship type (every type when omitted).
   shootMissilesForInitiative(
     initiative: number,
     minShields: number,
@@ -57,8 +53,7 @@ export class Fleet {
     );
   }
 
-  // Planning optimally needs the value of every reachable state, which only the
-  // exact solver has. runCombat picks the substitute, so it can report it.
+  // Only the exact solver can plan optimally.
   assignDamage(shots: Shot[], targetShips: Ship[], upcomingPhases: Phase[]) {
     const damageType = this.getDamageType();
     if (damageType === DamageType.OPTIMAL) {
@@ -89,8 +84,7 @@ export class Fleet {
     return this.ships.filter((ship) => ship.isAlive());
   }
 
-  // Full roster in construction order (living and dead), used by planners that
-  // need a stable per-ship index across the battle.
+  // Living and dead, in construction order.
   getRoster(): Ship[] {
     return [...this.ships];
   }

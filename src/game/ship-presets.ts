@@ -35,8 +35,7 @@ function createEmptyConfig(initiative: number): Required<ShipConfig> {
   };
 }
 
-// Base variants (plain `ancient`, `guardian`, `gcds`) must come before their
-// -adv/-wa siblings: the first key for a ship type is its default.
+// The first preset for a ship type is its default.
 const SHIP_PRESETS: Record<ShipDropdownOption, ShipVariantData> = {
   interceptor: {
     type: ShipType.Interceptor,
@@ -239,8 +238,6 @@ export const SHIP_QUANTITY_LIMITS: Record<ShipType, number> = {
   [ShipType.GCDS]: 9,
 };
 
-// Full ship display names, keyed by preset variant so an NPC's variant shows
-// (e.g. "Guardian (Worlds Afar)").
 export const SHIP_NAMES: Record<ShipDropdownOption, string> = {
   interceptor: 'Interceptor',
   cruiser: 'Cruiser',

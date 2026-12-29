@@ -44,7 +44,6 @@ afterEach(() => {
   expect(pageErrors).toEqual([]);
 });
 
-/** Opens the app in a new browser, tall enough that nothing needs scrolling. */
 async function open(path = '/') {
   pageErrors = [];
   view = new Bun.WebView({

@@ -1,9 +1,4 @@
-/**
- * Times battles from quick to too complex to solve, to compare before and after
- * a change to the solver. Prints a line of JSON for each. Run with:
- *
- *   bun run benchmark:combat [runs]
- */
+/** Run with: bun run benchmark:combat [runs] */
 import { runCombat } from '../src/engine/combat-runner';
 import { Fleet } from '../src/engine/fleet';
 import { Ship, type ShipConfig, ShipType } from '../src/engine/ship';

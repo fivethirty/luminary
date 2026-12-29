@@ -1,6 +1,6 @@
 /**
- * Pure state transitions for exact combat. This module owns schedule and
- * successor construction; WinProbabilitySolver owns graph values and policy.
+ * The moves of an exactly solved battle. WinProbabilitySolver builds them into
+ * a graph and solves it.
  */
 import { DamageType } from 'src/constants';
 import { Ship, ShipType, Shot, WeaponDamage } from './ship';
@@ -26,45 +26,36 @@ import {
 
 export type { Role, Terminal } from './battle-rules';
 
-// Identifies one activation of a fleet's roster, as a phase-tail entry.
 function activationKey(initiative: number, shipType: ShipType): string {
   return `${initiative}:${shipType}`;
 }
 
-// HP aligned to each fleet's original roster order (0 = dead) plus the schedule
-// position. Roster order is preserved so heuristic materialization matches the
-// engine's first-seen ordering.
+// HP is in roster order (0 = dead).
 export type WorkingState = {
   hpA: number[];
   hpB: number[];
   slot: number;
 };
 
-// A successor of one dice outcome + assignment: either an absorbing terminal
-// (with the final HP vectors, so survivors can be read off) or the next working
-// state (already advanced/healed).
 export type Successor =
   | { terminal: Terminal; hpA: number[]; hpB: number[] }
   | { state: WorkingState };
 
-// Thrown when a solve runs out of time or hits a cap. The solver catches it in
-// one place and reports the reason; the caller then falls back.
+// Out of time, or past a limit. The solver catches it and reports the reason.
 export class SolveAborted extends Error {}
 
 type Expansion =
   | { kind: 'terminal'; outcome: Terminal }
   | { kind: 'move'; decisionRole: Role | null; edges: MoveEdge[] };
 
-// One dice outcome. For a heuristic slot `options` has length 1 (deterministic
-// assignment); for an optimal-mode player slot it holds the candidate
-// successors that slot's owner chooses among.
+// One dice result. It has several options only when the slot's owner chooses
+// targets.
 type MoveEdge = { prob: number; options: Successor[] };
 
 export type ExpandContext = {
   decisionRoles: readonly Role[];
   maxOutcomes: number;
-  // Throws SolveAborted once time is up. Expansion calls it often so one
-  // expensive state cannot monopolize the remaining budget.
+  // Throws SolveAborted once time is up.
   checkDeadline?: () => void;
 };
 
@@ -81,70 +72,55 @@ type MaterializedFleet = { fleet: Fleet; ships: Ship[] };
 type OutcomeScratch = {
   shooter: MaterializedFleet;
   target: MaterializedFleet;
-  // Whether the shooter ships still hold a previous outcome's rift
-  // self-damage and must be reset before the next outcome reads them.
+  // Still holds a previous outcome's rift self-damage.
   shooterDirty: boolean;
   outcomes: SlotOutcome[];
-  // Target HP after each outcome's shots, by the shooter's minimum shield,
-  // which rift self-damage can change.
+  // Target HP after each outcome's shots, by the shooter's minimum shield.
   plans: Map<number, Map<Shot[], number[]>>;
 };
 
-// Ships with the same configuration, which are interchangeable. Adding up
-// `hpWeights` for their HP counts how many are left at each HP.
+// Ships with the same configuration. Adding up `hpWeights` for their HP counts
+// how many are left at each HP.
 type CanonicalGroup = { indices: number[]; hpWeights: number[] };
 
-// What a side's HP vector says about it. Millions of joint states share a few
-// thousand vectors, so this is worked out once for each (see factsOf).
+// Worked out once per HP vector, since many states share them.
 type SideFacts = {
-  // Numbers the canonical states of a side in the order they are found.
   code: number;
   alive: boolean;
   hasCannons: boolean;
   minShield: number;
-  // By schedule index: whether a living ship rolls dice in that slot.
+  // By schedule index.
   rollsDice: boolean[];
-  // The vector after end-of-round healing.
   healed: number[];
 };
 
-// Everything the model knows about one side of a battle. The expansion paths
-// pick the shooter and the target once per call instead of choosing between
-// attacker and defender fields at every use.
 class SideModel {
-  // The other side; set once both sides exist.
   opponent!: SideModel;
   readonly facts = new Map<number[], SideFacts>();
   readonly codes = new Map<string, number>();
 
   constructor(
     readonly role: Role,
-    // Undamaged clones of the roster in first-seen order.
     readonly templates: Ship[],
     readonly initialHp: number[],
     readonly splitter: boolean,
     readonly damageType: DamageType,
     readonly canonicalGroups: CanonicalGroup[],
-    // Whether the roster mixes shield values (DPS priorities read the
-    // shooter's minimum living shield only when it can vary).
     readonly mixedShields: boolean,
-    // Real ships for the planners and candidate enumeration, cloned once per
-    // solve and reset to each outcome's HP before use (see resolveOutcome).
+    // Reset to each outcome's HP before use.
     readonly scratch: MaterializedFleet
   ) {}
 
-  // This side's HP vector within a joint state.
   hp(state: WorkingState): number[] {
     return this.role === 'A' ? state.hpA : state.hpB;
   }
 }
 
-// Everything one expansion computes before the joint advance step: for each
-// dice outcome its probability, the shooter's HP after rift self-damage (null
-// when unchanged) and the target HP vector of each assignment option. Vectors
-// are representatives of canonical states and are shared, never mutated.
+// What one expansion works out before the battle moves on. Shared between
+// states, so never change its vectors.
 type TemplateOutcome = {
   prob: number;
+  // Null if unchanged.
   shooterHp: number[] | null;
   targets: number[][];
 };
@@ -178,26 +154,17 @@ export class BattleModel {
   private readonly numMissileSlots: number;
   private readonly attacker: SideModel;
   private readonly defender: SideModel;
-  // Per slot: roster indices of ships that would contribute dice to that slot
-  // while alive (initiative match plus a relevant weapon).
+  // By slot: the ships that roll dice there while alive.
   private readonly slotDiceIndices: number[][];
-  // Parallel to slotDiceIndices: the mixed-radix weight of each dice ship's
-  // configuration group, so the living dice ships of a slot reduce to one
-  // per-group count code (see transitionKey).
+  // By slot: what each of those ships adds to a code for who is alive.
   private readonly slotDiceWeights: number[][];
-  // Per cannon slot: whether a dice ship there carries rift dice, whose
-  // self-damage makes the transition depend on the shooter's own HP.
   private readonly slotHasRift: boolean[];
-  // Transition templates keyed by the factor of the joint state that the
-  // expansion actually depends on (transitionKey). `null` marks a factor whose
-  // heuristic planner ordering can tie ships of different configurations, so
-  // its states are expanded individually to preserve first-seen semantics.
+  // Keyed by transitionKey. `null` means each state must be expanded on its own
+  // (see templateReusable).
   private readonly transitionMemo = new Map<
     string,
     TransitionTemplate | null
   >();
-  // Whether a planner's target order can ignore the roster layout, by slot,
-  // planner and shooter shield (see plannerOrderIsGroupFree).
   private readonly groupOrderFree = new Map<string, boolean>();
   private readonly slotTailActivations: string[][];
   private readonly assignmentHelper = new BinnedDamageAssignmentHelper();
@@ -284,8 +251,7 @@ export class BattleModel {
       return template;
     });
     const canonicalGroups = this.buildCanonicalGroups(templates);
-    // NPC rosters never hold the Antimatter Splitter (Fleet applies the same
-    // rule), so a flag passed for one is ignored.
+    // NPCs never have the Antimatter Splitter.
     const playerSplitter =
       splitter && templates.some((ship) => ship.isPlayerShip());
     return new SideModel(
@@ -293,10 +259,7 @@ export class BattleModel {
       templates,
       initialHp,
       playerSplitter,
-      // Inherent NPC rosters always use NPC targeting, whatever a caller
-      // passes: player fleets may select NPC, DPS, or optimal, NPC fleets
-      // cannot select anything else (Fleet.getDamageType applies the same
-      // rule).
+      // NPC ships always use NPC targeting.
       BattleModel.rosterDamageType(templates, selectedDamageType),
       canonicalGroups,
       new Set(templates.map((ship) => ship.shields)).size > 1,
@@ -324,8 +287,7 @@ export class BattleModel {
     };
   }
 
-  // Schedule index of a slot by descriptor, or -1 if none matches. Without a
-  // ship type, the first activation at that initiative matches.
+  // -1 if none matches.
   findSlot(
     role: Role,
     initiative: number,
@@ -341,23 +303,18 @@ export class BattleModel {
     );
   }
 
-  // Interchangeable ships (same config) collapse: sort HP within each config
-  // group. Slot index captures missile-consumption (missiles are a prefix).
-  // This readable form and canonicalCode() identify exactly the same states.
+  // States that differ only in which identical ship is damaged share a key.
   canonicalKey({ hpA, hpB, slot }: WorkingState): string {
     const attacker = this.sideKey(this.attacker, hpA);
     return `${slot}|A:${attacker}|D:${this.sideKey(this.defender, hpB)}`;
   }
 
-  // Numeric form of canonicalKey().
   canonicalCode({ hpA, hpB, slot }: WorkingState): number {
     const a = this.factsOf(this.attacker, hpA).code;
     const d = this.factsOf(this.defender, hpB).code;
     return slot + this.schedule.length * (a + MAX_SIDE_CODES * d);
   }
 
-  // Numeric identity of an absorbing terminal: outcome plus both sides' HP, so
-  // survivor detail is preserved.
   terminalCode(outcome: Terminal, hpA: number[], hpB: number[]): number {
     return (
       TERMINAL_OUTCOMES.indexOf(outcome) +
@@ -399,7 +356,7 @@ export class BattleModel {
     }));
   }
 
-  // Vectors are never mutated, so the same array always has the same facts.
+  // Vectors are never changed, so one array always has the same facts.
   private factsOf(side: SideModel, hp: number[]): SideFacts {
     let facts = side.facts.get(hp);
     if (!facts) {
@@ -427,12 +384,8 @@ export class BattleModel {
     return facts;
   }
 
-  // Advance from `fromSlot` to the next slot that has dice, applying heal +
-  // the mutual-no-cannons stalemate check when a full cannon cycle wraps
-  // (fact 5). Slots with no living dice-rolling ship are pass-through states
-  // with one deterministic successor, so they are skipped rather than stored;
-  // missile slots are still consumed exactly once because the walk only moves
-  // forward through the prefix and wraps to the first cannon slot.
+  // Moves to the next slot with dice. Passing the last slot ends the round:
+  // heal, then check for a stalemate.
   private advance(hpA: number[], hpB: number[], fromSlot: number): Successor {
     let attacker = this.factsOf(this.attacker, hpA);
     let defender = this.factsOf(this.defender, hpB);
@@ -441,11 +394,10 @@ export class BattleModel {
 
     const lastSlot = this.schedule.length - 1;
     let slot = fromSlot;
-    // Every living ship with cannons owns a cannon slot, so either a slot with
-    // dice is found within one cycle or the wrap-around stalemate rule fires.
+    // Every living ship with cannons has a slot, so one round is enough to find
+    // one.
     for (let steps = 0; steps <= this.schedule.length; steps++) {
       if (slot === lastSlot) {
-        // End of a cannon cycle: heal both fleets, then check stalemate.
         hpA = attacker.healed;
         hpB = defender.healed;
         attacker = this.factsOf(this.attacker, hpA);
@@ -496,12 +448,8 @@ export class BattleModel {
     return ships.map((s) => s.remainingHP());
   }
 
-  // Activations of the target fleet's own missile phases that follow
-  // `fromSlot` before the next cannon phase. DpsRemovalDamagePlanner reads the
-  // phase tail only to ask whether a target ship still has missiles to fire
-  // (`phase.ships.includes(ship)`), and a living ship is in such a phase
-  // exactly when its (initiative, ship type) matches one of these. Cannon
-  // slots have no tail.
+  // The target's missile phases still to come, which is all
+  // DpsRemovalDamagePlanner reads from the upcoming phases.
   private targetMissileTailActivations(fromSlot: number): string[] {
     const slot = this.schedule[fromSlot];
     if (!slot.missile) return [];
@@ -516,12 +464,9 @@ export class BattleModel {
     return Array.from(activations).sort();
   }
 
-  // Whether the planner's own ship ordering can tie two ships from different
-  // configuration groups. The planners sort with a stable comparator, so a
-  // tie is observable as both input orders being preserved. Representatives
-  // cover every living HP so HP-dependent comparator terms are exercised. A
-  // tie-free ordering makes the planner-sorted target sequence a function of
-  // the per-group HP multisets alone.
+  // Whether the planner never ties ships of different configurations, so its
+  // order does not depend on the roster. Its sort is stable, so a tie shows as
+  // both input orders being kept.
   private plannerOrderIsGroupFree(
     targetTemplates: Ship[],
     groups: CanonicalGroup[],
@@ -581,10 +526,7 @@ export class BattleModel {
     return true;
   }
 
-  // The upcoming-phase tail a heuristic planner reads. Only leading missile
-  // phases matter (DPS returns cannon priority at the first non-missile phase),
-  // so cannon slots need no tail; missile slots need the remaining missile
-  // phases (referencing the materialized target ships) plus one cannon phase.
+  // Planners only read missile phases up to the next cannon phase.
   private buildPhaseTail(fromSlot: number): Phase[] {
     if (!this.schedule[fromSlot].missile) return [];
     const attackerFleet = this.attacker.scratch.fleet;
@@ -608,7 +550,6 @@ export class BattleModel {
         missilePhase: true,
       });
     }
-    // A single placeholder cannon phase to end the leading-missile run.
     tail.push({
       ships: [],
       initiative: 0,
@@ -619,11 +560,6 @@ export class BattleModel {
     return tail;
   }
 
-  /**
-   * Expands one state into its dice/assignment structure. Successor states are
-   * already advanced (slot moved, heal + stalemate applied) and terminals
-   * detected. Throws SolveAborted if a cap or the shared deadline is exceeded.
-   */
   expand(state: WorkingState, ctx: ExpandContext): Expansion {
     ctx.checkDeadline?.();
     const outcome = terminalFromSurvival(
@@ -635,9 +571,6 @@ export class BattleModel {
     const shooter = this.side(this.schedule[state.slot].role);
     const shooterHp = shooter.hp(state);
 
-    // Dice, self-damage and target assignment depend on the joint state only
-    // through the transition key, so joint states sharing a key reuse one
-    // template and pay only the joint advance step per outcome.
     const key = this.transitionKey(state, ctx);
     const cached = this.transitionMemo.get(key);
     if (cached) {
@@ -650,12 +583,8 @@ export class BattleModel {
     return this.composeMove(template, shooter, shooterHp, state.slot);
   }
 
-  // The factor of a joint state that expansion depends on: the slot and
-  // context, the living dice ships of the slot by configuration group (the
-  // dice), the shooter's minimum living shield when its fleet mixes shields
-  // (DPS priorities read it), the shooter's whole canonical HP when the slot
-  // fires missiles (phase tails read the shooter's other living ships) or
-  // rift dice (self-damage changes the shooter), and the target's canonical HP.
+  // Everything the expansion depends on. States with the same key share a
+  // template.
   private transitionKey(state: WorkingState, ctx: ExpandContext): string {
     const slotIndex = state.slot;
     const slot = this.schedule[slotIndex];
@@ -679,8 +608,6 @@ export class BattleModel {
     return `${slotIndex}|${ctx.decisionRoles.join('')}:${ctx.maxOutcomes}|${diceCode}|${shooterPart}|${targetCode}`;
   }
 
-  // Applies the joint advance step (terminal checks, slot walk, heal and
-  // stalemate) to every option of a template for the given joint state.
   private composeMove(
     template: TransitionTemplate,
     shooter: SideModel,
@@ -705,9 +632,6 @@ export class BattleModel {
     return { kind: 'move', decisionRole: template.decisionRole, edges };
   }
 
-  // Expands one state for real: enumerates the slot's dice outcomes and runs
-  // rift self-damage plus target assignment for each. Returns the template
-  // and whether other joint states with the same key may reuse it.
   private computeTransition(
     state: WorkingState,
     ctx: ExpandContext
@@ -719,7 +643,6 @@ export class BattleModel {
     const targetHp = target.hp(state);
 
     const livingShooterIdx = this.livingShipsInSlot(shooter, shooterHp, slot);
-    // No living shooters in this activation: one deterministic outcome.
     if (livingShooterIdx.length === 0) {
       return {
         template: {
@@ -783,7 +706,6 @@ export class BattleModel {
     };
   }
 
-  // Roster indices of a side's living ships in one activation.
   private livingShipsInSlot(
     side: SideModel,
     hp: number[],
@@ -803,7 +725,6 @@ export class BattleModel {
     return indices;
   }
 
-  // Distinct shield values among a side's living ships, in roster order.
   private livingShields(side: SideModel, hp: number[]): number[] {
     const shields = new Set<number>();
     for (let i = 0; i < hp.length; i++) {
@@ -812,7 +733,6 @@ export class BattleModel {
     return Array.from(shields);
   }
 
-  // The slot's dice outcomes for the given living shooters and target HP.
   private slotOutcomes(
     slotIndex: number,
     shooter: SideModel,
@@ -848,11 +768,8 @@ export class BattleModel {
     return outcomes;
   }
 
-  // Whether other joint states sharing this transition key may reuse the
-  // template. A heuristic planner whose ordering can tie ships of different
-  // configurations depends on the raw roster layout, so its states keep
-  // per-state expansion; candidate enumeration and rift-keyed templates (the
-  // key then holds the shooter's whole canonical HP) do not.
+  // A planner that can tie ships of different configurations depends on the
+  // roster order, so those states cannot share.
   private templateReusable(
     slotIndex: number,
     shooter: SideModel,
@@ -876,9 +793,8 @@ export class BattleModel {
     return free;
   }
 
-  // Return a finite ceiling only when it actually changes at least one
-  // ordinary unsplit die. The fast Infinity path avoids scanning target HP in
-  // the common ion-only case.
+  // Damage beyond the healthiest target's HP is wasted, so dice can be capped
+  // there. Infinity if the cap would change nothing.
   private usefulOrdinaryDamageCeiling(
     shooters: Ship[],
     missilePhase: boolean,
@@ -912,9 +828,6 @@ export class BattleModel {
     return maximumTargetHp < maximumUnsplitDamage ? maximumTargetHp : Infinity;
   }
 
-  // Applies rift self-damage and target assignment for one dice outcome. One
-  // target vector for heuristic slots; the candidate target vectors for an
-  // optimal player-fleet decision slot.
   private resolveOutcome(
     state: WorkingState,
     slot: Slot,
@@ -926,10 +839,7 @@ export class BattleModel {
   ): TemplateOutcome {
     const shooterHp = shooter.hp(state);
     const targetHp = shooter.opponent.hp(state);
-    // The shooter scratch fleet holds this state's HP for every outcome of one
-    // expansion; it only needs a reset after an outcome applied rift
-    // self-damage. The target fleet is reset when a planner or candidate
-    // enumeration actually needs it.
+    // The ships only need a reset after rift self-damage.
     if (scratch.shooterDirty) {
       this.resetMaterializedFleet(
         scratch.shooter,
@@ -947,7 +857,6 @@ export class BattleModel {
       outcome.shots.length === 0 ||
       !this.factsOf(shooter.opponent, targetHp).alive
     ) {
-      // No target damage this outcome.
       return {
         prob: outcome.prob,
         shooterHp: newShooterHp,
@@ -976,9 +885,7 @@ export class BattleModel {
     return { prob: outcome.prob, shooterHp: newShooterHp, targets };
   }
 
-  // Applies a cannon outcome's rift self-damage to the shooter's living rift
-  // ships (NPC-assigned). Returns the shooter's new HP vector, or null when
-  // no ship was hit.
+  // Null when no ship was hit.
   private applyRiftSelfDamage(
     selfDamage: number,
     scratch: OutcomeScratch
@@ -1001,7 +908,6 @@ export class BattleModel {
     return this.livingHpVector(scratch.shooter.ships);
   }
 
-  // Every distinct target HP vector the deciding side may choose among.
   private decisionTargets(
     shots: Shot[],
     target: SideModel,
@@ -1035,8 +941,6 @@ export class BattleModel {
     return targets;
   }
 
-  // Heuristic assignment follows the fleet's selected deterministic policy.
-  // One plan covers every dice outcome of the expansion.
   private heuristicTargets(
     slotIndex: number,
     shots: Shot[],
@@ -1046,7 +950,7 @@ export class BattleModel {
     ctx: ExpandContext,
     scratch: OutcomeScratch
   ): number[][] {
-    // The shooter scratch fleet already carries this outcome's self-damage.
+    // Already includes this outcome's self-damage.
     const shooterShield = scratch.shooter.fleet.getMinShield();
     let plan = scratch.plans.get(shooterShield);
     if (!plan) {
@@ -1078,10 +982,8 @@ export class BattleModel {
     return [plan.get(shots)!];
   }
 
-  // A player fleet in minimax mode decides every assignment, including those
-  // against a single living configuration: identical ships are interchangeable
-  // as targets, but how damage is split among them (concentrate, or spread to
-  // bring each to a kill threshold) is a real choice with a real value.
+  // Even identical targets are a real choice: damage can be concentrated or
+  // spread.
   private assignmentControl(
     slot: Slot,
     shooterDamageType: DamageType,
@@ -1096,7 +998,6 @@ export class BattleModel {
     return { kind: 'heuristic', damageType: DamageType.DPS };
   }
 
-  // Terminal check after a slot's damage (fact 4), else advance.
   private finishSlot(
     hpA: number[],
     hpB: number[],
@@ -1106,7 +1007,7 @@ export class BattleModel {
     const attacker = this.factsOf(this.attacker, hpA);
     const defender = this.factsOf(this.defender, hpB);
     if (slot.missile) {
-      // Missile phases only check target death (battle.ts resolveMissilePhase).
+      // Missiles only damage the target.
       if (slot.role === 'A' && !defender.alive)
         return { terminal: 'AttackerWins', hpA, hpB };
       if (slot.role === 'D' && !attacker.alive)

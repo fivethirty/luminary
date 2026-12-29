@@ -2,7 +2,6 @@ import { Ship, Shot } from './ship';
 import { sortShotsForAssignment } from './abstract-damage-planner';
 
 type Candidate = {
-  // Parallel to the `ships` array passed to enumerateCandidates.
   damageAssignments: number[];
   // Equal codes are the same resulting fleet state.
   stateCode: number;
@@ -11,8 +10,6 @@ type Candidate = {
 type EnumerationLimits = {
   maxCandidates?: number;
   maxNodes?: number;
-  // Exact-combat callers use this to share the solver's wall-clock deadline
-  // with a potentially large assignment search.
   shouldAbort?: () => boolean;
 };
 
@@ -20,17 +17,8 @@ const DEFAULT_MAX_CANDIDATES = 200;
 const DEFAULT_MAX_NODES = 50_000;
 
 /**
- * Enumerates every distinct successor state reachable by assigning `shots` to
- * `ships`, deduplicated by the resulting multiset of (config, remaining HP).
- *
- * Mirrors the recursion in BinnedDamageAssignmentHelper's solver, but collects
- * distinct outcomes instead of maximizing a score. Like that solver it has no
- * "discard this shot" branch: every shot is assigned to some ship it can hit
- * (a shot that can hit nothing is skipped).
- *
- * Returns `null` when the search exceeds the given limits, signalling the
- * caller to fall back to a cheaper planner. Returns `[]` when no shot can
- * damage any ship.
+ * Every distinct result of assigning `shots` to `ships`. Every shot that can
+ * hit must be used. Returns null past the given limits.
  */
 export function enumerateCandidates(
   shots: Shot[],
@@ -48,12 +36,10 @@ export function enumerateCandidates(
 
   const sortedShots = sortShotsForAssignment(shots);
 
-  // canDamage[shotIdx][shipIdx] = damage this shot deals to that ship, or 0.
   const canDamage: number[][] = sortedShots.map((shot) =>
     ships.map((ship) => (ship.shotHits(shot) ? shot.damage : 0))
   );
 
-  // If no shot can reach any ship, there is no decision to make.
   if (!canDamage.some((row) => row.some((dmg) => dmg > 0))) {
     return [];
   }
@@ -61,17 +47,15 @@ export function enumerateCandidates(
   const remainingHp = ships.map((ship) => ship.remainingHP());
 
   const candidates = new Map<number, Candidate>();
-  // Prunes permutation-equivalent branches: two partial assignments that reach
-  // the same partial state from the same shot index have identical subtrees.
+  // The same state at the same shot leads to the same results.
   const visited = new Set<number>();
   const assignments = new Array<number>(ships.length).fill(0);
   let nodes = 0;
   let aborted = false;
 
-  // Identical ships are interchangeable, so a state is how many ships of each
-  // configuration are left at each HP, packed into one number. It uses the HP
-  // left rather than the damage dealt, because ships of one configuration can
-  // start at different HP. Overkill counts as 0 HP.
+  // A state is how many ships of each configuration are left at each HP. It
+  // uses HP left, not damage dealt, because identical ships can start at
+  // different HP.
   const groups = new Map<string, { count: number; maxHp: number }>();
   ships.forEach((ship, i) => {
     const group = groups.get(ship.configKey()) ?? { count: 0, maxHp: 0 };
@@ -106,9 +90,7 @@ export function enumerateCandidates(
       aborted = true;
       return;
     }
-    // Checking the clock on every recursive node is measurable in this hot
-    // path. Sampling it every 64 nodes still bounds the uninterruptible work
-    // while keeping ordinary candidate enumeration cheap.
+    // Checking the clock every time is slow.
     if ((nodes & 0x3f) === 0 && shouldAbort?.()) {
       aborted = true;
       return;
@@ -145,7 +127,6 @@ export function enumerateCandidates(
       if (aborted) return;
     }
 
-    // A shot that can hit nothing is simply skipped (no discard semantics).
     if (!anyTarget) {
       recurse(shotIdx + 1);
     }

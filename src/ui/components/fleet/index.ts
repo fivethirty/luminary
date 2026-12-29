@@ -92,7 +92,6 @@ export class FleetElement extends HTMLElement {
       npc || this.fleet.shipTypes.length === 0;
   }
 
-  // A missing attribute defaults to defender (permissive).
   private isDefender(): boolean {
     return this.getAttribute('is-defender') !== 'false';
   }

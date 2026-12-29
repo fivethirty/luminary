@@ -24,8 +24,7 @@ calc-ship-blueprint {
   gap: var(--space-xs);
 }
 
-/* A ship at 0 sits out the battle. Its card keeps its place where cards share a
-   row, and folds up to its header on phones, where they stack. */
+/* A ship at 0 folds up to its header on phones. */
 .ship--unfielded .blueprint-editor {
   opacity: 0.35;
 }
@@ -40,7 +39,6 @@ calc-ship-blueprint {
   }
 }
 
-/* Takes its own line when the controls leave too little room. */
 .ship-name {
   flex: 1 1 auto;
 }
@@ -175,8 +173,7 @@ calc-ship-blueprint {
   display: block;
 }
 
-/* For parts that use no slot on the board, in the corner that every board's
-   artwork leaves clear. */
+/* In the corner every board's artwork leaves clear. */
 .blueprint-canvas-wrap > .extra-slot {
   position: absolute;
   z-index: 4;
@@ -213,7 +210,6 @@ calc-ship-blueprint {
   pointer-events: none;
 }
 
-/* The dialog sits inside a ship card, but it is a page-level card itself. */
 .part-dialog {
   --card-inset: var(--space-md);
 
@@ -235,7 +231,6 @@ calc-ship-blueprint {
   margin: 0;
 }
 
-/* The search and the parts scroll together, so a scrollbar narrows both. */
 .part-dialog-body {
   flex: 1;
   min-height: 0;
@@ -323,8 +318,7 @@ calc-ship-blueprint {
   text-align: center;
 }
 
-/* A bottom sheet on phones. The gap above it shows the page, and tapping there
-   closes it. */
+/* A bottom sheet on phones. */
 @media (max-width: 40rem) {
   .part-dialog {
     width: 100%;

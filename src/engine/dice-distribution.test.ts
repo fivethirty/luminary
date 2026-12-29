@@ -8,7 +8,6 @@ function probSum(outcomes: SlotOutcome[]): number {
   return outcomes.reduce((sum, o) => sum + o.prob, 0);
 }
 
-// Total probability that at least one shot lands (any assignable shot).
 function probAnyShot(outcomes: SlotOutcome[]): number {
   return outcomes
     .filter((o) => o.shots.length > 0)
@@ -39,8 +38,6 @@ describe('enumerateSlotOutcomes', () => {
     const landing = outcomes.filter((o) => o.shots.length > 0);
     expect(landing).toHaveLength(2);
 
-    // The middle class's representative shot must hit the 0-shield ship and
-    // miss the 2-shield ship.
     const zeroShield = new Ship(ShipType.Interceptor, { shields: 0 });
     const twoShield = new Ship(ShipType.Interceptor, { shields: 2 });
     const middle = landing.find((o) => o.prob === 2 / 6)!;
@@ -164,7 +161,6 @@ describe('enumerateSlotOutcomes', () => {
     const outcomes = enumerateSlotOutcomes([a, b], false, [0], false, CAP)!;
     expect(probSum(outcomes)).toBeCloseTo(1, 12);
 
-    // A tiny cap forces a bail-out.
     expect(enumerateSlotOutcomes([a, b], false, [0], false, 2)).toBeNull();
   });
 
@@ -181,8 +177,7 @@ describe('enumerateSlotOutcomes', () => {
   test('rejects an extreme single group before materializing its outcomes', () => {
     const ship = new Ship(ShipType.Cruiser, { rift: 1_000_000 });
 
-    // This valid numeric input has far more than ten multiset outcomes. The
-    // cap must be checked before factorials or million-shot arrays are built.
+    // The limit must be checked before building the list.
     expect(enumerateSlotOutcomes([ship], false, [0], false, 10)).toBeNull();
   });
 

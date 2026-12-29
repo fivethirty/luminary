@@ -10,14 +10,9 @@ import {
 } from '@game/ship-presets';
 import type { PlannerType } from '@ui/state';
 
-// Packs a battle into a short URL-safe code (share version 5). Fields are
-// written as fixed-width bit groups and the result is spelled in base64url, six
-// bits per character. Each blueprint slot costs one bit while it holds its
-// starting part and seven once it is changed.
-//
-// Published links depend on everything below. The tables are append-only: never
-// reorder or remove an entry. Changing a field's width or order, or the parts a
-// ship starts with, changes what existing codes mean and needs a new version.
+// Published links depend on everything below. Only add to the end of the
+// tables. Changing a field, or the parts a ship starts with, needs a new
+// version.
 const ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -147,7 +142,7 @@ class BitReader {
     return table[index];
   }
 
-  // Only the zero padding of the final character may be left over.
+  // Only zero padding may be left over.
   finish() {
     const rest = this.bits.slice(this.position);
     if (rest.length >= 6 || rest.includes('1')) {
@@ -189,7 +184,7 @@ export function encodeBattleCode(fleets: readonly CodedFleet[]): string {
   return out.toCode();
 }
 
-/** Returns null for a malformed code rather than guessing at a battle. */
+/** Null if the code is malformed. */
 export function decodeBattleCode(code: string): CodedFleet[] | null {
   try {
     const input = new BitReader(code);

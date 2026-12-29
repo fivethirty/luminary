@@ -1,12 +1,7 @@
-/**
- * Combat rules shared by both engines. `Battle` applies them to rolled dice and
- * `BattleModel` to every possible outcome, so this file holds no dice rolling
- * and no state.
- */
+/** Rules shared by both engines. Nothing here rolls dice. */
 import { DICE_VALUES, HIT_AFTER_MODIFIERS } from 'src/constants';
 import type { RiftShot, Ship, ShipType } from './ship';
 
-// Attacker or defender.
 export type Role = 'A' | 'D';
 
 export type Terminal = 'AttackerWins' | 'DefenderWins' | 'Draw';
@@ -21,8 +16,7 @@ export function terminalFromSurvival(
   return null;
 }
 
-// Checked at the end of each round, after healing: if nobody left can shoot,
-// the attacker has to retreat.
+// If nobody left can shoot, the attacker has to retreat.
 export function terminalFromStalemate(
   attackerHasCannons: boolean,
   defenderHasCannons: boolean
@@ -53,13 +47,8 @@ export function healedHp(hp: number, maxHp: number, heal: number): number {
   return hp > 0 ? Math.min(maxHp, hp + heal) : hp;
 }
 
-// Each ship type attacks on its own activation: "In Initiative order, each Ship
-// type may make an Attack ... All dice of all colors for each Ship type are
-// rolled simultaneously" (RB p.19). Ties between one owner's types are the
-// owner's choice ("you choose the order of Attack for your Ships that are tied
-// for Initiative", RB p.18); both engines fix that order to the one the
-// rulebook's combat example uses, smallest hull first (the reverse of the NPC
-// "largest to smallest" size order).
+// Ties are the owner's choice (RB p.18). Both engines fire the smallest hull
+// first, as the rulebook's example does.
 const TIED_INITIATIVE_ORDER: readonly ShipType[] = [
   'Interceptor',
   'Starbase',
@@ -71,7 +60,6 @@ const TIED_INITIATIVE_ORDER: readonly ShipType[] = [
   'GCDS',
 ];
 
-// One activation: a ship type of one fleet firing its missiles or its cannons.
 export type Slot = {
   role: Role;
   initiative: number;
@@ -79,9 +67,7 @@ export type Slot = {
   missile: boolean;
 };
 
-// Every activation in firing order: missiles before cannons, then highest
-// initiative, then the defender, then TIED_INITIATIVE_ORDER. Missile slots fire
-// once; cannon slots repeat each round.
+// Missile slots fire once. Cannon slots repeat each round.
 export function battleSchedule(
   attackerShips: readonly Ship[],
   defenderShips: readonly Ship[]

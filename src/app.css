@@ -161,8 +161,7 @@ h4 {
     );
   }
 
-  /* Fleets and results run edge to edge. Their inset equals the page's side
-     padding, so their contents still line up with the headings. */
+  /* Edge to edge, with contents still in line with the headings. */
   :is(calc-fleet, calc-results) :is(.fleet, .results-card).ui-card {
     width: auto;
     margin-inline: calc(-1 * var(--card-inset));
@@ -188,8 +187,7 @@ h4 {
   justify-content: space-between;
 }
 
-/* Most battles finish at once, so only a slow one fades the old odds and says
-   why. The delay is the whole mechanism: a quick answer never shows it. */
+/* Delayed, so quick answers never show it. */
 .results-progress {
   visibility: hidden;
   color: var(--color-text-secondary);
