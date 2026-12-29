@@ -87,6 +87,10 @@ calc-ship-blueprint {
   text-shadow: var(--shadow-artwork-text);
 }
 
+.blueprint-canvas.loading .blueprint-readouts {
+  visibility: hidden;
+}
+
 .blueprint-canvas-dreadnought .blueprint-readouts {
   right: auto;
   width: 75.092%;

@@ -164,8 +164,10 @@ export class ShipBlueprintElement extends HTMLElement {
       '.blueprint-background'
     ) as HTMLImageElement;
     background.src = BLUEPRINT_IMAGES[this.blueprintType];
-    background.alt = `${this.shipName} blueprint layout`;
     background.decoding = 'sync';
+    canvas.classList.toggle('loading', !background.complete);
+    background.onload = background.onerror = () =>
+      canvas.classList.remove('loading');
     this.renderBlueprintReadouts();
 
     const slots = this.querySelector('.blueprint-slots') as HTMLElement;
@@ -451,6 +453,7 @@ export class ShipBlueprintElement extends HTMLElement {
     button.type = 'button';
     button.className = 'part-option';
     button.dataset.partId = entry.id;
+    button.setAttribute('aria-label', entry.name);
     button.dataset.search = partSearchText(entry, groupLabel);
     const currentPartId =
       this.selectedSlot === null
@@ -460,10 +463,9 @@ export class ShipBlueprintElement extends HTMLElement {
     button.disabled = alreadyInstalled;
     if (alreadyInstalled) button.title = 'Already installed in this slot';
 
-    // The artwork has the part's name printed on it.
     const image = document.createElement('img');
     image.src = entry.image;
-    image.alt = entry.name;
+    image.alt = '';
     image.width = 128;
     image.height = 128;
     image.decoding = 'sync';
