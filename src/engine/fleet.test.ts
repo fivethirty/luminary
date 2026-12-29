@@ -35,35 +35,6 @@ describe('Fleet', () => {
     ).toEqual([1, 1, 1, 1]);
   });
 
-  describe('getInitiatives', () => {
-    test.each([
-      {
-        name: 'single ship',
-        ships: [new Ship(ShipType.Interceptor, { initiative: 3 })],
-        expected: new Set<number>([3]),
-      },
-      {
-        name: 'two ships with the same initiative',
-        ships: [
-          new Ship(ShipType.Interceptor, { initiative: 3 }),
-          new Ship(ShipType.Interceptor, { initiative: 3 }),
-        ],
-        expected: new Set<number>([3]),
-      },
-      {
-        name: 'two ships with different initiative',
-        ships: [
-          new Ship(ShipType.Interceptor, { initiative: 3 }),
-          new Ship(ShipType.Cruiser, { initiative: 2 }),
-        ],
-        expected: new Set<number>([3, 2]),
-      },
-    ])('$name', ({ ships, expected }) => {
-      const fleet = new Fleet('my fleet', [...ships]);
-      expect(fleet.getInitiatives()).toEqual(expected);
-    });
-  });
-
   const shootingTests = [
     {
       name: 'no ships at initiative',

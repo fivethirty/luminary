@@ -225,10 +225,6 @@ export class Ship {
     return rollHits(shot.roll, shot.computers, this.shields);
   }
 
-  shotKills(shot: Shot): boolean {
-    return this.shotHits(shot) && shot.damage >= this.remainingHP();
-  }
-
   takeDamage(amount: number) {
     this.damage += amount;
   }
