@@ -20,7 +20,7 @@ import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
 import {
   getStartingShipConfig,
   matchShipPreset,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
 } from './ship-presets';
 
 function fleet(overrides: Partial<FleetState> = {}): FleetState {
@@ -309,7 +309,9 @@ describe('parseBattleHash', () => {
     const decoded = parseBattleHash(
       battleLink({ ships: [{ preset: 'guardian', quantity: 16 }] })
     )!;
-    expect(decoded[0].shipTypes[0].quantity).toBe(MAX_SHIP_QUANTITY);
+    expect(decoded[0].shipTypes[0].quantity).toBe(
+      SHIP_QUANTITY_LIMITS[ShipType.Guardian]
+    );
   });
 
   test('rejects links from other versions', () => {
@@ -392,7 +394,7 @@ describe('parseBattleHash', () => {
     expect(exiles[0].shipTypes).toEqual([
       expect.objectContaining({
         type: ShipType.Orbital,
-        quantity: 3,
+        quantity: 1,
         config: expect.objectContaining({ initiative: 0 }),
       }),
     ]);

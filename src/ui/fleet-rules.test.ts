@@ -70,7 +70,7 @@ describe('fleet composition rules', () => {
     expect(ships).toEqual([
       {
         type: ShipType.Orbital,
-        quantity: 3,
+        quantity: 1,
         config: expect.objectContaining({ initiative: 0 }),
       },
     ]);
@@ -79,7 +79,7 @@ describe('fleet composition rules', () => {
     expect(ships).toEqual([
       {
         type: ShipType.Starbase,
-        quantity: 3,
+        quantity: 1,
         config: expect.objectContaining({ initiative: 4 }),
       },
     ]);

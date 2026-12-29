@@ -31,7 +31,7 @@ import {
 } from '@ui/ship-parts';
 import {
   getStartingShipConfig,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
   presetKeysForType,
   type ShipDropdownOption,
 } from '@ui/ship-presets';
@@ -250,15 +250,15 @@ export function updateShipType(
   const ship = fleet.shipTypes.find((s) => s.id === shipId);
   if (ship) {
     if (updates.quantity !== undefined) {
-      ship.quantity = clampShipQuantity(updates.quantity);
+      ship.quantity = clampShipQuantity(ship.type, updates.quantity);
     }
     notifyFleetsChanged();
   }
 }
 
-function clampShipQuantity(quantity: number): number {
+function clampShipQuantity(type: ShipType, quantity: number): number {
   const integer = Number.isFinite(quantity) ? Math.trunc(quantity) : 0;
-  return Math.max(0, Math.min(integer, MAX_SHIP_QUANTITY));
+  return Math.max(0, Math.min(integer, SHIP_QUANTITY_LIMITS[type]));
 }
 
 function removeIncompatibleShipTypes(fleet: FleetState, addedType: ShipType) {
@@ -469,7 +469,7 @@ function normalizeFleetMetadata(fleets: FleetState[]): FleetState[] {
           : undefined;
         const normalizedShip: ShipTypeConfig = {
           ...ship,
-          quantity: clampShipQuantity(ship.quantity),
+          quantity: clampShipQuantity(ship.type, ship.quantity),
           config: blueprint
             ? calculateBlueprint(
                 ship.type as BlueprintShipType,

@@ -3,7 +3,7 @@ import {
   getStartingShipConfig,
   matchShipPreset,
   SHIP_NAMES,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
 } from '@ui/ship-presets';
 import { ANCIENTS, MAX_FLEETS, type FactionId } from '@ui/fleet-metadata';
 import {
@@ -145,7 +145,7 @@ function decodedShips(
     const ship: ShipTypeConfig = {
       id: `ship-shared-${fleetIndex}-${shipIndex}`,
       type,
-      quantity: Math.min(quantity, MAX_SHIP_QUANTITY),
+      quantity: Math.min(quantity, SHIP_QUANTITY_LIMITS[type]),
       config,
     };
     const parts =

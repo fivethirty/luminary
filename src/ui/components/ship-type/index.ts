@@ -24,7 +24,7 @@ import {
   matchShipPreset,
   presetKeysForType,
   SHIP_NAMES,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
   type ShipDropdownOption,
 } from '@ui/ship-presets';
 
@@ -91,7 +91,7 @@ export class ShipTypeElement extends HTMLElement {
     const quantity = this.querySelector('calc-selector') as SelectorElement;
     quantity.label = `${shipName} quantity`;
     quantity.min = 0;
-    quantity.max = MAX_SHIP_QUANTITY;
+    quantity.max = SHIP_QUANTITY_LIMITS[this.shipType.type];
     quantity.value = this.shipType.quantity;
     quantity.addEventListener('change', () => {
       updateShipType(this.fleetId, this.shipType.id, {

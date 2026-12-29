@@ -227,9 +227,17 @@ export function matchShipPreset(
   );
 }
 
-// The same for every ship, so setups are not held to what comes in the box.
-// Share codes have room for 16.
-export const MAX_SHIP_QUANTITY = 9;
+// Player ships stop at what comes in the box. Share codes have room for 16.
+export const SHIP_QUANTITY_LIMITS: Record<ShipType, number> = {
+  [ShipType.Interceptor]: 8,
+  [ShipType.Cruiser]: 4,
+  [ShipType.Dreadnought]: 2,
+  [ShipType.Starbase]: 4,
+  [ShipType.Orbital]: 1,
+  [ShipType.Ancient]: 9,
+  [ShipType.Guardian]: 9,
+  [ShipType.GCDS]: 9,
+};
 
 // Full ship display names, keyed by preset variant so an NPC's variant shows
 // (e.g. "Guardian (Worlds Afar)").
