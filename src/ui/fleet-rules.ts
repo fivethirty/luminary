@@ -8,7 +8,7 @@ import type { FactionId } from '@ui/fleet-metadata';
 import {
   getStartingShipConfig,
   presetKeysForType,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
 } from '@ui/ship-presets';
 
 interface FleetShip {
@@ -103,13 +103,16 @@ export function reconcileFactionStructure<T extends ConfiguredFleetShip>(
   if (allowedShip) {
     allowedShip.quantity = Math.min(
       allowedShip.quantity + invalidShip.quantity,
-      MAX_SHIP_QUANTITY
+      SHIP_QUANTITY_LIMITS[allowedType]
     );
     return ships.filter((ship) => ship !== invalidShip);
   }
 
   invalidShip.type = allowedType;
-  invalidShip.quantity = Math.min(invalidShip.quantity, MAX_SHIP_QUANTITY);
+  invalidShip.quantity = Math.min(
+    invalidShip.quantity,
+    SHIP_QUANTITY_LIMITS[allowedType]
+  );
   const preset = presetKeysForType(allowedType)[0];
   if (preset) {
     invalidShip.config = getStartingShipConfig(preset).config;

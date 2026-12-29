@@ -20,7 +20,7 @@ import {
 } from './state';
 import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
 import { encodeBattleHash, parseBattleHash } from './share';
-import { MAX_SHIP_QUANTITY } from './ship-presets';
+import { SHIP_QUANTITY_LIMITS } from './ship-presets';
 import {
   addShipType,
   battleLink,
@@ -187,7 +187,7 @@ describe('State', () => {
       expect(ship.quantity).toBe(5);
 
       updateShipType('fleet-0', ship.id, { quantity: 99 });
-      expect(ship.quantity).toBe(MAX_SHIP_QUANTITY);
+      expect(ship.quantity).toBe(SHIP_QUANTITY_LIMITS[ShipType.Interceptor]);
     });
 
     test('only applies quantity from an update', () => {
@@ -380,7 +380,7 @@ describe('State', () => {
       expect(state.fleets[0].shipTypes[0]).toEqual({
         id: 'imported-1',
         type: ShipType.Interceptor,
-        quantity: MAX_SHIP_QUANTITY,
+        quantity: SHIP_QUANTITY_LIMITS[ShipType.Interceptor],
         blueprint: createStartingBlueprint(ShipType.Interceptor),
         config: calculateBlueprint(
           ShipType.Interceptor,
@@ -388,7 +388,7 @@ describe('State', () => {
         ).config,
       });
       expect(state.fleets[0].shipTypes.map((ship) => ship.quantity)).toEqual([
-        MAX_SHIP_QUANTITY,
+        SHIP_QUANTITY_LIMITS[ShipType.Interceptor],
         0,
         0,
         0,
@@ -419,7 +419,7 @@ describe('State', () => {
         expect.objectContaining({
           id: 'imported-starbase',
           type: ShipType.Orbital,
-          quantity: 3,
+          quantity: 1,
           config: expect.objectContaining({ initiative: 0 }),
         }),
       ]);
