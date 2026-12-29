@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType } from './ship';
 import { Fleet } from './fleet';
-import { DICE_VALUES, GUARANTEED_HIT, RIFT_MISS } from 'src/constants';
+import {
+  DamageType,
+  DICE_VALUES,
+  GUARANTEED_HIT,
+  RIFT_MISS,
+} from 'src/constants';
 
 describe('Fleet', () => {
   test('ignores the Antimatter Splitter for NPC fleets', () => {
@@ -456,5 +461,21 @@ describe('Fleet', () => {
       expect(shots.every((shot) => shot.roll === DICE_VALUES.HIT)).toBe(true);
       expect(shots.every((shot) => shot.damage === 1)).toBe(true);
     });
+  });
+
+  test('refuses to assign damage optimally without the exact solver', () => {
+    const fleet = new Fleet(
+      'Shooter',
+      [new Ship(ShipType.Cruiser)],
+      false,
+      DamageType.OPTIMAL
+    );
+    expect(() =>
+      fleet.assignDamage(
+        [{ roll: DICE_VALUES.HIT, computers: 0, damage: 1 }],
+        [new Ship(ShipType.Interceptor)],
+        []
+      )
+    ).toThrow('needs the exact solver');
   });
 });

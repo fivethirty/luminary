@@ -198,40 +198,28 @@ describe('WinProbabilitySolver (policy mode)', () => {
     });
   });
 
-  test('state values resolve skipped dice-less slots and string keys', () => {
-    // Schedule: A@3 (ion), D@2 (unarmed cruiser), D@1 (ion interceptor). The
-    // D@2 slot never has dice, so the graph stores no state at slot 1.
+  test('solver reports not-ok with a reason when a budget is exceeded', () => {
+    const matchup = MATCHUPS.find((m) => m.name.startsWith('HET: fast weak'))!;
     const model = new BattleModel(
-      [new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } })],
-      [
-        new Ship(ShipType.Cruiser, { initiative: 2, hull: 1 }),
-        new Ship(ShipType.Interceptor, { initiative: 1, cannons: { ion: 1 } }),
-      ],
+      buildShips(matchup.player),
+      buildShips(matchup.enemy),
       false,
       false
     );
-    const solver = new WinProbabilitySolver(model, {
+    // A 1-state cap forces the build to bail immediately.
+    const solved = new WinProbabilitySolver(model, {
       perspective: 'A',
-      assignments: 'policy',
-    });
-    expect(solver.solve().ok).toBe(true);
-
-    const stored = { hpA: [1], hpB: [2, 1], slot: 2 };
-    const skipped = { hpA: [1], hpB: [2, 1], slot: 1 };
-    const storedValue = solver.getStateValue(stored);
-    expect(storedValue).toBeDefined();
-    expect(solver.getStateValue(skipped)).toBe(storedValue as number);
-    expect(solver.getValue(solver.canonicalKey(skipped))).toBeUndefined();
-    expect(solver.getValue(solver.canonicalKey(stored))).toBe(
-      storedValue as number
-    );
-
-    // With the armed defender dead, the attacker's next slot wraps to itself
-    // and the attacker can no longer lose: its reach value is exactly 1.
-    const onlyUnarmedLeft = { hpA: [1], hpB: [2, 0], slot: 1 };
-    expect(solver.getStateValue(onlyUnarmedLeft)).toBeCloseTo(1, 8);
-    // A dead target resolves straight to the terminal's reach value.
-    expect(solver.getStateValue({ hpA: [1], hpB: [0, 0], slot: 1 })).toBe(1);
+      assignments: 'minimax',
+      caps: {
+        maxStates: 1,
+        maxOutcomesPerSlot: 20_000,
+        maxSweeps: 10_000,
+        convergence: 1e-10,
+        maxMillis: Infinity,
+      },
+    }).solve();
+    expect(solved.ok).toBe(false);
+    expect(solved.reason).toContain('maxStates');
   });
 
   test('solving twice yields identical values (determinism)', () => {

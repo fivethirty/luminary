@@ -6,7 +6,10 @@ import { DamageType } from 'src/constants';
 import { Ship, shipActivations, ShipType, Shot, WeaponDamage } from './ship';
 import { Fleet } from './fleet';
 import { Phase } from './battle';
-import { BinnedDamageAssignmentHelper } from './binned-damage-assignment-helper';
+import {
+  BinnedDamageAssignmentHelper,
+  type HeuristicDamageType,
+} from './binned-damage-assignment-helper';
 import { sortShotsForAssignment } from './abstract-damage-planner';
 import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
 import { NpcDamagePlanner } from './npc-damage-planner';
@@ -81,7 +84,7 @@ export type ExpandContext = {
 
 type AssignmentControl =
   | { kind: 'decision'; role: Role }
-  | { kind: 'heuristic'; damageType: DamageType.NPC | DamageType.DPS };
+  | { kind: 'heuristic'; damageType: HeuristicDamageType };
 
 type MaterializedFleet = { fleet: Fleet; ships: Ship[] };
 type OutcomeScratch = {
@@ -407,11 +410,6 @@ export class BattleModel {
     };
   }
 
-  // Index of the first cannon slot (where a wrapped round resumes).
-  get firstCannonSlot(): number {
-    return this.numMissileSlots;
-  }
-
   // Schedule index of a slot by descriptor, or -1 if none matches. Without a
   // ship type, the first activation at that initiative matches.
   findSlot(
@@ -598,14 +596,6 @@ export class BattleModel {
     return false;
   }
 
-  // Resolves a possibly dice-less working state to the state the graph
-  // actually stores (the first upcoming slot with dice) or to its terminal.
-  // Exact: a dice-less slot has one deterministic successor with equal value.
-  resolvePassThrough(state: WorkingState): Successor {
-    if (this.slotHasDice(state.slot, state.hpA, state.hpB)) return { state };
-    return this.advance(state.hpA, state.hpB, state.slot);
-  }
-
   private anyAlive(hp: number[]): boolean {
     return hp.some((h) => h > 0);
   }
@@ -747,7 +737,7 @@ export class BattleModel {
   // planners rank target ships partly by how well they would hit back.
   private heuristicContext(
     target: SideModel,
-    damageType: DamageType.NPC | DamageType.DPS,
+    damageType: HeuristicDamageType,
     shooterShield: number,
     fromSlot: number
   ): HeuristicMemoContext {
@@ -779,7 +769,7 @@ export class BattleModel {
   private plannerOrderIsGroupFree(
     targetTemplates: Ship[],
     groups: CanonicalGroup[],
-    damageType: DamageType.NPC | DamageType.DPS,
+    damageType: HeuristicDamageType,
     targetShield: number,
     tailActivations: string[]
   ): boolean {
@@ -1421,7 +1411,7 @@ export class BattleModel {
     shots: Shot[],
     shooter: SideModel,
     targetHp: number[],
-    damageType: DamageType.NPC | DamageType.DPS,
+    damageType: HeuristicDamageType,
     ctx: ExpandContext,
     scratch: OutcomeScratch
   ): AssignedTargets | ExpandFailure {
