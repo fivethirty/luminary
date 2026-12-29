@@ -4,7 +4,7 @@ import type { ShipTypeElement } from './index';
 import type { SelectorElement } from '../selector';
 import { state, resetFleets } from '@ui/state';
 import { ShipType } from '@calc/ship';
-import { getStartingShipConfig, MAX_SHIP_QUANTITY } from '@ui/ship-presets';
+import { getStartingShipConfig, SHIP_QUANTITY_LIMITS } from '@ui/ship-presets';
 
 describe('ShipType', () => {
   beforeEach(() => {
@@ -159,12 +159,12 @@ describe('ShipType', () => {
     expect(state.fleets[0].shipTypes[0].quantity).toBe(2);
   });
 
-  test('stops the count at the shared limit', async () => {
-    for (const type of [ShipType.Ancient, ShipType.Guardian, ShipType.GCDS]) {
+  test('stops the count at the limit for its type', async () => {
+    for (const type of [ShipType.Ancient, ShipType.Interceptor]) {
       const shipTypeConfig = {
         id: `test-${type}`,
         type,
-        quantity: MAX_SHIP_QUANTITY,
+        quantity: SHIP_QUANTITY_LIMITS[type],
         config: {},
       };
 
@@ -184,10 +184,10 @@ describe('ShipType', () => {
       ) as SelectorElement;
       const incrementBtn = qtySelector.querySelectorAll('button')[1];
 
-      expect(qtySelector.max).toBe(MAX_SHIP_QUANTITY);
+      expect(qtySelector.max).toBe(SHIP_QUANTITY_LIMITS[type]);
       expect(incrementBtn.disabled).toBe(true);
       incrementBtn.click();
-      expect(shipTypeConfig.quantity).toBe(MAX_SHIP_QUANTITY);
+      expect(shipTypeConfig.quantity).toBe(SHIP_QUANTITY_LIMITS[type]);
 
       element.remove();
     }

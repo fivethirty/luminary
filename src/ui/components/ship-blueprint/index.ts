@@ -33,7 +33,7 @@ import {
   matchShipPreset,
   presetKeysForType,
   SHIP_NAMES,
-  MAX_SHIP_QUANTITY,
+  SHIP_QUANTITY_LIMITS,
 } from '@ui/ship-presets';
 import type { SelectorElement } from '../selector';
 import { preloadImages } from '@ui/preload-images';
@@ -85,7 +85,7 @@ export class ShipBlueprintElement extends HTMLElement {
     const quantity = this.querySelector('calc-selector') as SelectorElement;
     quantity.label = `${this.shipName} quantity`;
     quantity.min = 0;
-    quantity.max = MAX_SHIP_QUANTITY;
+    quantity.max = SHIP_QUANTITY_LIMITS[this.shipType.type];
     quantity.value = this.shipType.quantity;
     quantity.addEventListener('change', () => {
       updateShipType(this.fleetId, this.shipType.id, {
