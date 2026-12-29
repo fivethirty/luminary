@@ -54,6 +54,7 @@ export function computeExactCombat(
 ): ExactBattleResult {
   const start = Date.now();
   let engagementSolves = 0;
+  const models = new Map<string, BattleModel>();
   const engagementCache = new Map<string, TerminalDistributionResult>();
   const fail = (reason: string): ExactBattleResult => ({ ok: false, reason });
 
@@ -101,10 +102,12 @@ export function computeExactCombat(
       let solved = engagementCache.get(engagement);
       if (!solved) {
         engagementSolves++;
-        solved = solveEngagement(defenderState, attackerState, {
-          ...caps,
-          maxMillis: remainingMillis,
-        });
+        solved = solveEngagement(
+          defenderState,
+          attackerState,
+          { ...caps, maxMillis: remainingMillis },
+          models
+        );
         engagementCache.set(engagement, solved);
       }
       if (!solved.ok) {
@@ -177,25 +180,33 @@ export function computeExactCombat(
 function solveEngagement(
   defender: FleetState,
   attacker: FleetState,
-  caps: SolverCaps
+  caps: SolverCaps,
+  models: Map<string, BattleModel>
 ): TerminalDistributionResult {
   // The sides that choose their own targets.
   const decisionRoles: Role[] = [];
   if (attacker.damageType === DamageType.OPTIMAL) decisionRoles.push('A');
   if (defender.damageType === DamageType.OPTIMAL) decisionRoles.push('D');
-  const model = new BattleModel(
-    attacker.ships,
-    defender.ships,
-    attacker.antimatterSplitter,
-    defender.antimatterSplitter,
-    attacker.damageType,
-    defender.damageType
-  );
+  // A fleet can start an engagement with many different survivors. They share
+  // one model, because it works for any HP.
+  const key = `${rosterKey(defender)}|${rosterKey(attacker)}`;
+  const model =
+    models.get(key) ??
+    new BattleModel(
+      attacker.ships,
+      defender.ships,
+      attacker.antimatterSplitter,
+      defender.antimatterSplitter,
+      attacker.damageType,
+      defender.damageType
+    );
+  models.set(key, model);
   return new WinProbabilitySolver(model, {
     perspective: decisionRoles[0] ?? 'A',
     assignments: decisionRoles.length > 0 ? 'minimax' : 'policy',
     decisionRoles,
     caps,
+    start: { hpA: hpOf(attacker), hpB: hpOf(defender), slot: 0 },
   }).solveTerminalDistribution();
 }
 
@@ -239,10 +250,16 @@ function mergeBranches(branches: ExactBranch[]): ExactBranch[] {
 
 // How a fleet fights from here on, whatever it is called.
 function fleetKey(fleet: FleetState): string {
-  const ships = fleet.ships
-    .map((ship) => `${ship.configKey()}@${ship.remainingHP()}`)
-    .join(',');
+  return `${rosterKey(fleet)}@${hpOf(fleet)}`;
+}
+
+function rosterKey(fleet: FleetState): string {
+  const ships = fleet.ships.map((ship) => ship.configKey());
   return `${fleet.damageType}:${fleet.antimatterSplitter}:${ships}`;
+}
+
+function hpOf(fleet: FleetState): number[] {
+  return fleet.ships.map((ship) => ship.remainingHP());
 }
 
 function summarizeBranches(

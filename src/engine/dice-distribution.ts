@@ -1,6 +1,6 @@
 import { DICE_VALUES } from 'src/constants';
 import { riftDamage, rollHits } from './battle-rules';
-import { Ship, Shot, WeaponDamage, WeaponType } from './ship';
+import { Ship, Shot, WEAPON_TYPES, WeaponDamage } from './ship';
 
 // One joint outcome of every die fired in a slot: the exact multiset of Shots
 // that land on the enemy (roll chosen so `Ship.shotHits` reproduces the hit
@@ -32,8 +32,6 @@ function makeAbortCheck(shouldAbort?: () => boolean): AbortCheck {
     return shouldAbort();
   };
 }
-
-const WEAPON_TYPES: WeaponType[] = ['ion', 'plasma', 'soliton', 'antimatter'];
 
 // Classes for one ordinary (cannon or missile) die against the distinct living
 // enemy shield values. Rolls with identical hit-sets merge; the empty hit-set

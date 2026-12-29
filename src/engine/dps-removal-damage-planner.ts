@@ -23,11 +23,6 @@ type Firepower = { total: number; cannons: number };
 
 export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
   readonly overkillPenalty = 1;
-  // By target shield, then by ship configuration.
-  private readonly firepower = new Map<
-    number | undefined,
-    Map<string, Firepower>
-  >();
 
   private getShipPriority(
     ship: Ship,
@@ -47,15 +42,6 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
   }
 
   private getFirepower(ship: Ship, targetShield?: number): Firepower {
-    let byConfig = this.firepower.get(targetShield);
-    if (!byConfig) {
-      byConfig = new Map();
-      this.firepower.set(targetShield, byConfig);
-    }
-    const key = ship.configKey();
-    const known = byConfig.get(key);
-    if (known) return known;
-
     // Rift dice ignore computers and shields, so a rift die is worth its
     // expected damage whether or not the target shield is known.
     const riftDamage = ship.rift * EXPECTED_RIFT_DIE_DAMAGE;
@@ -75,12 +61,10 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
         ship.missiles.soliton * WeaponDamage.soliton +
         ship.missiles.plasma * WeaponDamage.plasma +
         ship.missiles.ion * WeaponDamage.ion);
-    const firepower = {
+    return {
       total: riftDamage + cannonDamage + missileDamage,
       cannons: riftDamage + cannonDamage,
     };
-    byConfig.set(key, firepower);
-    return firepower;
   }
 
   private getHitChance(computers: number, targetShield: number): number {

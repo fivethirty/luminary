@@ -4,8 +4,8 @@ import { sortShotsForAssignment } from './abstract-damage-planner';
 type Candidate = {
   // Parallel to the `ships` array passed to enumerateCandidates.
   damageAssignments: number[];
-  // Canonical key of the resulting fleet state; equal keys are the same state.
-  stateKey: string;
+  // Equal codes are the same resulting fleet state.
+  stateCode: number;
 };
 
 type EnumerationLimits = {
@@ -59,37 +59,45 @@ export function enumerateCandidates(
   }
 
   const remainingHp = ships.map((ship) => ship.remainingHP());
-  const configKeys = ships.map((ship) => ship.configKey());
 
-  const candidates = new Map<string, Candidate>();
+  const candidates = new Map<number, Candidate>();
   // Prunes permutation-equivalent branches: two partial assignments that reach
   // the same partial state from the same shot index have identical subtrees.
-  const visited = new Set<string>();
+  const visited = new Set<number>();
   const assignments = new Array<number>(ships.length).fill(0);
   let nodes = 0;
   let aborted = false;
 
-  const finalStateKey = (): string => {
-    const parts = new Array<string>(ships.length);
-    for (let i = 0; i < ships.length; i++) {
-      const resultingHp = Math.max(0, remainingHp[i] - assignments[i]);
-      parts[i] = `${configKeys[i]}#${resultingHp}`;
+  // Identical ships are interchangeable, so a state is how many ships of each
+  // configuration are left at each HP, packed into one number. It uses the HP
+  // left rather than the damage dealt, because ships of one configuration can
+  // start at different HP. Overkill counts as 0 HP.
+  const groups = new Map<string, { count: number; maxHp: number }>();
+  ships.forEach((ship, i) => {
+    const group = groups.get(ship.configKey()) ?? { count: 0, maxHp: 0 };
+    group.count++;
+    group.maxHp = Math.max(group.maxHp, remainingHp[i]);
+    groups.set(ship.configKey(), group);
+  });
+  const weightsByConfig = new Map<string, number[]>();
+  let states = 1;
+  for (const [key, { count, maxHp }] of groups) {
+    const weights = [0];
+    for (let hp = 1; hp <= maxHp; hp++) {
+      weights.push(states);
+      states *= count + 1;
     }
-    return parts.sort().join(',');
-  };
-
-  const partialStateKey = (shotIdx: number): string => {
-    const parts = new Array<string>(ships.length);
+    weightsByConfig.set(key, weights);
+  }
+  // Too many states to number, so far too many to solve.
+  if (states * sortedShots.length > Number.MAX_SAFE_INTEGER) return null;
+  const weights = ships.map((ship) => weightsByConfig.get(ship.configKey())!);
+  const stateCode = (): number => {
+    let code = 0;
     for (let i = 0; i < ships.length; i++) {
-      // Key on the ship's resulting HP (overkill collapses to 0): two partial
-      // assignments with the same (config, HP) multiset have identical
-      // subtrees. Keying on applied damage alone conflates same-config ships
-      // that currently have different HP and drops legal candidates. Skipping
-      // choices because the ships are identical is wrong for the same reason.
-      const resultingHp = Math.max(0, remainingHp[i] - assignments[i]);
-      parts[i] = `${configKeys[i]}#${resultingHp}`;
+      code += weights[i][Math.max(0, remainingHp[i] - assignments[i])];
     }
-    return `${shotIdx}:${parts.sort().join(',')}`;
+    return code;
   };
 
   const recurse = (shotIdx: number): void => {
@@ -107,25 +115,23 @@ export function enumerateCandidates(
     }
 
     if (shotIdx === sortedShots.length) {
-      const key = finalStateKey();
-      if (!candidates.has(key)) {
+      const code = stateCode();
+      if (!candidates.has(code)) {
         if (candidates.size >= maxCandidates) {
           aborted = true;
           return;
         }
-        candidates.set(key, {
+        candidates.set(code, {
           damageAssignments: assignments.slice(),
-          stateKey: key,
+          stateCode: code,
         });
       }
       return;
     }
 
-    const visitKey = partialStateKey(shotIdx);
-    if (visited.has(visitKey)) {
-      return;
-    }
-    visited.add(visitKey);
+    const visit = stateCode() * sortedShots.length + shotIdx;
+    if (visited.has(visit)) return;
+    visited.add(visit);
 
     const row = canDamage[shotIdx];
     let anyTarget = false;

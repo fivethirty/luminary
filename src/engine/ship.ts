@@ -65,6 +65,8 @@ export interface ShipConfig {
   heal?: number;
 }
 
+export const WEAPON_TYPES = Object.values(WeaponType);
+
 function rollRandomD6() {
   return Math.floor(Math.random() * 6) + 1;
 }
@@ -182,11 +184,9 @@ export class Ship {
     minShields: number,
     antimatterSplitter: boolean = false
   ): Shot[] {
-    return Object.entries(weapons).flatMap(([weaponType, count]) => {
-      const shots: Shot[] = [];
-      const type = weaponType as WeaponType;
-
-      for (let i = 0; i < count; i++) {
+    const shots: Shot[] = [];
+    for (const type of WEAPON_TYPES) {
+      for (let i = 0; i < weapons[type]; i++) {
         const roll = this.rollD6();
         if (!rollHits(roll, this.computers, minShields)) continue;
         const weaponDamage = WeaponDamage[type];
@@ -207,8 +207,8 @@ export class Ship {
           });
         }
       }
-      return shots;
-    });
+    }
+    return shots;
   }
 
   shootRiftCannon(): RiftShot[] {

@@ -41,6 +41,8 @@ type SolverOptions = {
   // Defaults to both roles in minimax mode, preserving the full two-sided solve.
   decisionRoles?: readonly Role[];
   caps?: SolverCaps;
+  // Where the battle starts. Defaults to the ships the model was built from.
+  start?: WorkingState;
   // Injectable for deterministic deadline tests and orchestration. Production
   // callers use Date.now so the deadline remains wall-clock based.
   now?: () => number;
@@ -237,6 +239,7 @@ export class WinProbabilitySolver {
   private readonly perspective: Role;
   private readonly caps: SolverCaps;
   private readonly now: () => number;
+  private readonly start: WorkingState;
   private codeToIndex = new Map<number, number>();
   private terminalCodeToIndex = new Map<number, number>();
   // Lazily built from codeToIndex for the string-keyed diagnostics API.
@@ -274,6 +277,7 @@ export class WinProbabilitySolver {
     this.perspective = options.perspective;
     this.caps = options.caps ?? DEFAULT_CAPS;
     this.now = options.now ?? Date.now;
+    this.start = options.start ?? model.initialState();
     this.ctx = {
       decisionRoles:
         options.assignments === 'minimax'
@@ -504,7 +508,7 @@ export class WinProbabilitySolver {
       return idx;
     };
 
-    this.initialIndex = indexOfState(this.model.initialState());
+    this.initialIndex = indexOfState(this.start);
 
     while (stack.length > 0) {
       const { state, idx } = stack.pop()!;
