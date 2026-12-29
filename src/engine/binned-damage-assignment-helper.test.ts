@@ -451,10 +451,10 @@ describe('BinnedDamageAssignment', () => {
     };
 
     for (const count of [6, 60]) {
-      // base = count + 1, radix = base ** (maxHP + 1): 7 ** 11 fits a safe
-      // integer, 61 ** 11 does not.
+      // base = count + 1, radix = base ** maxHP: 7 ** 10 fits a safe integer,
+      // 61 ** 10 does not.
       const label =
-        (count + 1) ** 11 <= Number.MAX_SAFE_INTEGER
+        (count + 1) ** 10 <= Number.MAX_SAFE_INTEGER
           ? 'numeric keys'
           : 'string-key fallback';
 

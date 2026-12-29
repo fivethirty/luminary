@@ -9,8 +9,9 @@ export type HeuristicDamageType = DamageType.NPC | DamageType.DPS;
 
 // Ships sharing one configKey, by ascending sorted-ship index. `hpWeights`
 // encodes the group's effective-HP histogram as a mixed-radix number (base =
-// group size + 1, one digit per HP value 0..maxHp); it is null only when that
-// number would not be a safe integer.
+// group size + 1, one digit per HP value 1..maxHp; dead ships add nothing, since
+// the group size implies their count). It is null only when that number would
+// not be a safe integer.
 type CanonicalGroup = {
   indices: number[];
   maxHp: number;
@@ -84,6 +85,27 @@ export class BinnedDamageAssignmentHelper {
     return key;
   }
 
+  // The key after this shot hits this ship. Numeric keys change by one weight,
+  // so the whole fleet does not need to be read again.
+  private childKey(
+    ctx: SolveContext,
+    key: MemoKey,
+    shotIdx: number,
+    shipIdx: number,
+    shotDmg: number
+  ): MemoKey {
+    const { damageAssignments, remainingHp, shipWeights } = ctx;
+    if (shipWeights === null || typeof key !== 'number') {
+      damageAssignments[shipIdx] += shotDmg;
+      const childKey = this.memoKey(ctx, shotIdx + 1);
+      damageAssignments[shipIdx] -= shotDmg;
+      return childKey;
+    }
+    const weights = shipWeights[shipIdx];
+    const hp = Math.max(0, remainingHp[shipIdx] - damageAssignments[shipIdx]);
+    return key + 1 + weights[Math.max(0, hp - shotDmg)] - weights[hp];
+  }
+
   private buildCanonicalGroups(
     ships: Ship[],
     remainingHp: number[]
@@ -101,11 +123,12 @@ export class BinnedDamageAssignmentHelper {
       for (const index of indices) {
         if (remainingHp[index] > maxHp) maxHp = remainingHp[index];
       }
-      const hpWeights = [1];
+      const hpWeights = [0];
+      let radix = 1;
       for (let hp = 1; hp <= maxHp; hp++) {
-        hpWeights.push(hpWeights[hp - 1] * base);
+        hpWeights.push(radix);
+        radix *= base;
       }
-      const radix = hpWeights[maxHp] * base;
       return {
         indices,
         maxHp,
@@ -124,7 +147,7 @@ export class BinnedDamageAssignmentHelper {
     const shipWeights: number[][] = new Array(shipCount);
     for (const { indices, maxHp, hpWeights } of canonicalGroups) {
       if (hpWeights === null) return null;
-      const radix = hpWeights[maxHp] * (indices.length + 1);
+      const radix = (indices.length + 1) ** maxHp;
       if (stride * radix > Number.MAX_SAFE_INTEGER) return null;
       const weights = hpWeights.map((weight) => weight * stride);
       for (const index of indices) shipWeights[index] = weights;
@@ -187,8 +210,11 @@ export class BinnedDamageAssignmentHelper {
 
   // Plans returned from here are never mutated afterwards, so callers and
   // memo entries share them instead of copying.
-  private assignBinnedDamageSolve(ctx: SolveContext, shotIdx: number): Plan {
-    const key = this.memoKey(ctx, shotIdx);
+  private assignBinnedDamageSolve(
+    ctx: SolveContext,
+    shotIdx: number,
+    key: MemoKey = this.memoKey(ctx, shotIdx)
+  ): Plan {
     const cached = ctx.memo.get(key);
     if (cached !== undefined) {
       return this.remapMemoPlan(cached, ctx);
@@ -226,8 +252,19 @@ export class BinnedDamageAssignmentHelper {
       const shotDmg = row[shipIdx];
       if (shotDmg === 0) continue; // Skip if this shot can't damage this ship
       anyTarget = true;
+      const childKey = this.childKey(ctx, key, shotIdx, shipIdx, shotDmg);
+      const known = ctx.memo.get(childKey)?.plan;
+      // A known plan that cannot win is not worth remapping onto this branch.
+      if (
+        known &&
+        !known.allDestroyed &&
+        known.score < ctx.maxScore &&
+        known.score <= bestPlan.score
+      ) {
+        continue;
+      }
       damageAssignments[shipIdx] += shotDmg;
-      const newPlan = this.assignBinnedDamageSolve(ctx, shotIdx + 1);
+      const newPlan = this.assignBinnedDamageSolve(ctx, shotIdx + 1, childKey);
       damageAssignments[shipIdx] -= shotDmg; // backtrack
       if (newPlan.allDestroyed || newPlan.score >= ctx.maxScore) {
         return newPlan; // early exit if all ships are destroyed
