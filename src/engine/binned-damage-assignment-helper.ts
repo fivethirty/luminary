@@ -4,7 +4,8 @@ import { AbstractDamagePlanner, Plan } from './abstract-damage-planner';
 import { DamageType } from 'src/constants';
 import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
 import { Phase } from './battle';
-import { OptimalDamagePlanner } from './optimal-damage-planner';
+
+export type HeuristicDamageType = DamageType.NPC | DamageType.DPS;
 
 // Ships sharing one configKey, by ascending sorted-ship index. `hpWeights`
 // encodes the group's effective-HP histogram as a mixed-radix number (base =
@@ -49,38 +50,6 @@ export class BinnedDamageAssignmentHelper {
     new NpcDamagePlanner();
   private readonly dpsDamagePlanner: AbstractDamagePlanner =
     new DpsRemovalDamagePlanner();
-  // Injected by the owning fleet when it opts into optimal planning. Unlike the
-  // others it applies damage itself rather than scoring an assignment.
-  private optimalDamagePlanner!: OptimalDamagePlanner;
-
-  setOptimalPlanner(planner: OptimalDamagePlanner): void {
-    this.optimalDamagePlanner = planner;
-  }
-
-  assignDamage(
-    shots: Shot[],
-    targetShips: Ship[],
-    damageType: DamageType,
-    upcomingPhases: Phase[] = [],
-    targetShield?: number
-  ) {
-    if (damageType === DamageType.OPTIMAL) {
-      // Always set by the fleet before this type is selected (see Fleet).
-      return this.optimalDamagePlanner.assignDamage(
-        shots,
-        targetShips,
-        upcomingPhases
-      );
-    }
-    return this.assignBinnedDamage(
-      shots,
-      targetShips,
-      damageType,
-      upcomingPhases,
-      targetShield
-    );
-  }
-
   // Memo-equivalence is (shot index, effective-HP multiset of every
   // configuration group). Identical configurations are interchangeable, while
   // heterogeneous ships remain in separate groups.
@@ -277,26 +246,19 @@ export class BinnedDamageAssignmentHelper {
     return bestPlan;
   }
 
-  private getDamagePlanner(damageType: DamageType): AbstractDamagePlanner {
-    switch (damageType) {
-      case DamageType.DPS:
-        return this.dpsDamagePlanner;
-      case DamageType.NPC:
-      default:
-        return this.npcDamagePlanner;
-    }
-  }
-
-  private assignBinnedDamage(
+  assignDamage(
     shots: Shot[],
     ships: Ship[],
-    damageType: DamageType,
-    upcomingPhases: Phase[],
+    damageType: HeuristicDamageType,
+    upcomingPhases: Phase[] = [],
     targetShield?: number
   ) {
     if (ships.length === 0 || shots.length === 0) return;
 
-    const damagePlanner = this.getDamagePlanner(damageType);
+    const damagePlanner =
+      damageType === DamageType.DPS
+        ? this.dpsDamagePlanner
+        : this.npcDamagePlanner;
 
     const sortedShips = damagePlanner.optimallySortShips(
       ships,
