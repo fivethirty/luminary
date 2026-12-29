@@ -3,6 +3,7 @@ import { Ship, ShipType, type ShipConfig } from './ship';
 import { BattleModel } from './battle-state';
 import { WinProbabilitySolver } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
+import { outcomeProbabilities } from './test-helpers';
 
 describe('WinProbabilitySolver (minimax assignments)', () => {
   describe('minimax values are consistent for both roles', () => {
@@ -217,7 +218,7 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
     // being solved as a linear system: the solved value and the
     // forward-propagated attacker mass agree only to that tolerance.
     expect(result.winProbability).toBeCloseTo(0.478558661071, 9);
-    expect(solver.solveOutcome().pAttacker).toBeCloseTo(
+    expect(outcomeProbabilities(solver).pAttacker).toBeCloseTo(
       result.winProbability,
       9
     );
