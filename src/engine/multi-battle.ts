@@ -1,7 +1,8 @@
 import { Battle, BattleResult, BattleOutcome } from './battle';
-import type {
-  DestroyedShipsCreditedToFleet,
-  ShipCountByType,
+import {
+  type DestroyedShipsCreditedToFleet,
+  livingShipCounts,
+  type ShipCountByType,
 } from './combat-result';
 import { Fleet } from './fleet';
 import { ShipType } from './ship';
@@ -29,8 +30,8 @@ export class MultiBattle {
 
       const attacker = this.fleets[lastIndex];
       const defender = this.fleets[secondLastIndex];
-      const attackerBefore = livingShipCounts(attacker);
-      const defenderBefore = livingShipCounts(defender);
+      const attackerBefore = livingShipCounts(attacker.getRoster());
+      const defenderBefore = livingShipCounts(defender.getRoster());
 
       const battle = new Battle(attacker, defender);
       const result = battle.fight();
@@ -43,12 +44,12 @@ export class MultiBattle {
       addDestroyedShips(
         (this.destroyedShipsCreditedToFleet[attacker.name] ??= {}),
         defenderBefore,
-        livingShipCounts(defender)
+        livingShipCounts(defender.getRoster())
       );
       addDestroyedShips(
         (this.destroyedShipsCreditedToFleet[defender.name] ??= {}),
         attackerBefore,
-        livingShipCounts(attacker)
+        livingShipCounts(attacker.getRoster())
       );
 
       switch (result.outcome) {
@@ -90,14 +91,6 @@ export class MultiBattle {
       )
     );
   }
-}
-
-function livingShipCounts(fleet: Fleet): ShipCountByType {
-  const counts: ShipCountByType = {};
-  for (const ship of fleet.getLivingShips()) {
-    counts[ship.type] = (counts[ship.type] ?? 0) + 1;
-  }
-  return counts;
 }
 
 function addDestroyedShips(

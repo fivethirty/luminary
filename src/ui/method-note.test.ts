@@ -19,7 +19,7 @@ const note = (
 const { OPTIMAL, DPS, NPC } = DamageType;
 
 test('names every targeting that was used', () => {
-  const exact = { tier: 'exact-optimal', method: 'exact' } as const;
+  const exact = { tier: 'exact-optimal' } as const;
   expect(note(exact, OPTIMAL, OPTIMAL)).toBe(
     'Exact odds, using Optimal targeting.'
   );
@@ -29,7 +29,7 @@ test('names every targeting that was used', () => {
 });
 
 test('says when Optimal was given up, but only if a fleet asked for it', () => {
-  const dps = { tier: 'exact-dps', method: 'exact' } as const;
+  const dps = { tier: 'exact-dps' } as const;
   expect(note(dps, OPTIMAL, DPS)).toBe(
     'Exact odds, using Max DPS removal targeting. Too complex for Optimal.'
   );
@@ -39,7 +39,7 @@ test('says when Optimal was given up, but only if a fleet asked for it', () => {
 });
 
 test('says how many battles an estimate comes from', () => {
-  const simulated = { tier: 'monte-carlo-dps', method: 'monte-carlo' } as const;
+  const simulated = { tier: 'monte-carlo-dps' } as const;
   expect(note(simulated, OPTIMAL, OPTIMAL)).toBe(
     'Estimated from 5,000 simulated battles in 1.4 seconds, using Max DPS removal targeting. Too complex to solve exactly.'
   );

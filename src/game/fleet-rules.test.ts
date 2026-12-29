@@ -8,7 +8,6 @@ import {
   isShipTypeAllowedForFleet,
   isShipTypeAllowedForRole,
   reconcileFactionStructure,
-  sanitizeFleetComposition,
 } from './fleet-rules';
 
 describe('fleet composition rules', () => {
@@ -108,62 +107,6 @@ describe('fleet composition rules', () => {
     expect(
       incompatibleShipsForType(ships, ShipType.GCDS).map((ship) => ship.id)
     ).toEqual(['cruiser']);
-  });
-
-  test('sanitizes in first-valid order after applying role restrictions', () => {
-    const attackerShips = [
-      { type: ShipType.Ancient },
-      { type: ShipType.Starbase },
-      { type: ShipType.Cruiser },
-      { type: ShipType.Interceptor },
-    ];
-    expect(
-      sanitizeFleetComposition(attackerShips, false).map((ship) => ship.type)
-    ).toEqual([ShipType.Starbase, ShipType.Cruiser, ShipType.Interceptor]);
-
-    const defenderShips = [
-      { type: ShipType.Guardian },
-      { type: ShipType.Ancient },
-      { type: ShipType.Cruiser },
-    ];
-    expect(
-      sanitizeFleetComposition(defenderShips, true).map((ship) => ship.type)
-    ).toEqual([ShipType.Guardian, ShipType.Ancient]);
-  });
-
-  test('sanitizes faction-invalid structures', () => {
-    const structures = [
-      { type: ShipType.Starbase },
-      { type: ShipType.Orbital },
-    ];
-
-    expect(
-      sanitizeFleetComposition(structures, true, 'exiles').map(
-        (ship) => ship.type
-      )
-    ).toEqual([ShipType.Orbital]);
-    expect(
-      sanitizeFleetComposition(structures, true, 'terran').map(
-        (ship) => ship.type
-      )
-    ).toEqual([ShipType.Starbase]);
-  });
-
-  test('sanitizes dreadnoughts from Rho Indi fleets', () => {
-    const ships = [{ type: ShipType.Dreadnought }, { type: ShipType.Cruiser }];
-
-    expect(
-      sanitizeFleetComposition(ships, false, 'rho-indi').map(
-        (ship) => ship.type
-      )
-    ).toEqual([ShipType.Cruiser]);
-  });
-
-  test('keeps only the first configuration row for each ship type', () => {
-    const first = { id: 'first', type: ShipType.Interceptor };
-    const duplicate = { id: 'duplicate', type: ShipType.Interceptor };
-
-    expect(sanitizeFleetComposition([first, duplicate], true)).toEqual([first]);
   });
 
   test('recognizes only populated all-NPC compositions', () => {

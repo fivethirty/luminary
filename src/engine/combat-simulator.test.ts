@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { CombatSimulator } from './combat-simulator';
+import { simulateCombat } from './combat-simulator';
 import { Fleet } from './fleet';
 import { Ship, ShipType } from './ship';
 import { DICE_VALUES, GUARANTEED_HIT, GUARANTEED_MISS } from 'src/constants';
 
-describe('CombatSimulator', () => {
+describe('simulateCombat', () => {
   describe('simulate', () => {
     test('tracks last fleet standing percentages', () => {
       const fleetA = new Fleet('Strong', [
@@ -23,9 +23,7 @@ describe('CombatSimulator', () => {
       const fleetC = new Fleet('Weak', [
         new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
       ]);
-
-      const simulator = new CombatSimulator();
-      const results = simulator.simulate([fleetA, fleetB, fleetC], 100);
+      const results = simulateCombat([fleetA, fleetB, fleetC], 100);
 
       expect(results.lastFleetStanding['Strong']).toBeCloseTo(1.0);
       expect(results.lastFleetStanding['Medium']).toBeCloseTo(0.0);
@@ -50,9 +48,7 @@ describe('CombatSimulator', () => {
       const fleetB = new Fleet('Weak', [
         new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
       ]);
-
-      const simulator = new CombatSimulator();
-      const results = simulator.simulate([fleetA, fleetB], 100);
+      const results = simulateCombat([fleetA, fleetB], 100);
 
       expect(results.lastFleetStanding['Mixed']).toBeCloseTo(1.0);
       expect(results.lastFleetStanding['Weak']).toBeCloseTo(0.0);
@@ -94,9 +90,7 @@ describe('CombatSimulator', () => {
       const fleetC = new Fleet('Survivor', [
         new Ship(ShipType.Interceptor, { cannons: { ion: 1 } }, GUARANTEED_HIT),
       ]);
-
-      const simulator = new CombatSimulator();
-      const results = simulator.simulate([fleetC, fleetB, fleetA], 100);
+      const results = simulateCombat([fleetC, fleetB, fleetA], 100);
 
       expect(results.lastFleetStanding['Rift A']).toBeCloseTo(0.0);
       expect(results.lastFleetStanding['Rift B']).toBeCloseTo(0.0);
@@ -111,7 +105,7 @@ describe('CombatSimulator', () => {
       const defender = new Fleet('defender', [new Ship(ShipType.Interceptor)]);
       const attacker = new Fleet('attacker', [new Ship(ShipType.Cruiser)]);
 
-      const result = new CombatSimulator().simulate([defender, attacker], 1);
+      const result = simulateCombat([defender, attacker], 1);
 
       expect(result.lastFleetStanding).toEqual({ defender: 1, attacker: 0 });
       expect(result.survivorDistribution).toEqual([
@@ -156,9 +150,7 @@ describe('CombatSimulator', () => {
           GUARANTEED_HIT
         ),
       ]);
-
-      const simulator = new CombatSimulator();
-      const results = simulator.simulate([fleetA, fleetB], 6); // Run 6 simulations to match roll pattern length
+      const results = simulateCombat([fleetA, fleetB], 6); // Run 6 simulations to match roll pattern length
 
       const aWins = results.lastFleetStanding['Variable'] || 0;
       const bWins = results.lastFleetStanding['Consistent'] || 0;
@@ -190,10 +182,7 @@ describe('CombatSimulator', () => {
         new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
       ]);
 
-      const result = new CombatSimulator().simulate(
-        [defender, attacker1, attacker2],
-        1
-      );
+      const result = simulateCombat([defender, attacker1, attacker2], 1);
 
       expect(result.survivorDistribution).toHaveLength(1);
       expect(
@@ -221,10 +210,7 @@ describe('CombatSimulator', () => {
         ),
       ]);
 
-      const result = new CombatSimulator().simulate(
-        [defender, attacker1, attacker2],
-        1
-      );
+      const result = simulateCombat([defender, attacker1, attacker2], 1);
 
       expect(result.survivorDistribution).toHaveLength(1);
       expect(result.survivorDistribution[0].survivors).toEqual({
@@ -249,9 +235,8 @@ describe('CombatSimulator', () => {
         new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
       ]);
 
-      const results = new CombatSimulator().simulate([weak, strong], 100, {
-        deadline: 3,
-        deadlineCheckInterval: 1,
+      const results = simulateCombat([weak, strong], 100, {
+        deadline: 2,
         now: () => clock++,
       });
 
