@@ -1,3 +1,4 @@
+// Known gaps: Lyra's rerolls are not modeled, and Draco can fight Ancients.
 export const FACTIONS = [
   { id: '', label: 'No faction' },
   { id: 'terran', label: 'Terran', shortLabel: 'Terran' },
