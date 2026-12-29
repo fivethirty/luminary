@@ -10,7 +10,6 @@ import {
   BinnedDamageAssignmentHelper,
   type HeuristicDamageType,
 } from './binned-damage-assignment-helper';
-import { sortShotsForAssignment } from './abstract-damage-planner';
 import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
 import { NpcDamagePlanner } from './npc-damage-planner';
 import { enumerateSlotOutcomes, type SlotOutcome } from './dice-distribution';
@@ -85,28 +84,20 @@ type OutcomeScratch = {
   // Whether the shooter ships still hold a previous outcome's rift
   // self-damage and must be reset before the next outcome reads them.
   shooterDirty: boolean;
+  outcomes: SlotOutcome[];
+  // Target HP after each outcome's shots, by the shooter's minimum shield,
+  // which rift self-damage can change.
+  plans: Map<number, Map<Shot[], number[]>>;
 };
 
-type CanonicalGroup = {
-  key: string;
-  indices: number[];
-  hpWeights: number[];
-  // Exclusive upper bound of this group's histogram code: every canonical HP
-  // multiset of the group encodes below it, so groups stack as mixed radix.
-  radix: number;
-};
+// Ships with the same configuration, which are interchangeable. Adding up
+// `hpWeights` for their HP counts how many are left at each HP.
+type CanonicalGroup = { indices: number[]; hpWeights: number[] };
 
-// One heuristic-assignment memo context: the target side, planner, target
-// shield and missile-tail signature that fix a planner's ship ordering. When
-// `groupOrderFree` is true the planner never ties two different configuration
-// groups, so its sorted target sequence depends only on the per-group HP
-// multisets and the memo can key on the canonical HP code; otherwise it keys
-// on the raw roster HP vector, which is always exact.
-type HeuristicMemoContext = { prefix: string; groupOrderFree: boolean };
 // What a side's HP vector says about it. Millions of joint states share a few
 // thousand vectors, so this is worked out once for each (see factsOf).
 type SideFacts = {
-  // Canonical group histogram codes stacked as mixed radix.
+  // Numbers the canonical states of a side in the order they are found.
   code: number;
   alive: boolean;
   hasCannons: boolean;
@@ -124,6 +115,7 @@ class SideModel {
   // The other side; set once both sides exist.
   opponent!: SideModel;
   readonly facts = new Map<number[], SideFacts>();
+  readonly codes = new Map<string, number>();
 
   constructor(
     readonly role: Role,
@@ -133,10 +125,6 @@ class SideModel {
     readonly splitter: boolean,
     readonly damageType: DamageType,
     readonly canonicalGroups: CanonicalGroup[],
-    // Exclusive bound of this side's canonical code.
-    readonly canonicalRadix: number,
-    readonly rawWeights: number[],
-    readonly rawRadix: number,
     // Whether the roster mixes shield values (DPS priorities read the
     // shooter's minimum living shield only when it can vary).
     readonly mixedShields: boolean,
@@ -170,19 +158,26 @@ const TERMINAL_OUTCOMES: readonly Terminal[] = [
   'Draw',
 ];
 
+// Leaves room to pack a slot and one code from each side into a safe integer.
+const MAX_SIDE_CODES = 2 ** 22;
+
+// Outcomes that leave the same ships are followed as one.
+function mergeOutcomes(outcomes: TemplateOutcome[]): TemplateOutcome[] {
+  const merged = new Map<string, TemplateOutcome>();
+  for (const outcome of outcomes) {
+    const key = `${outcome.shooterHp}|${outcome.targets[0]}`;
+    const same = merged.get(key);
+    if (same) same.prob += outcome.prob;
+    else merged.set(key, outcome);
+  }
+  return Array.from(merged.values());
+}
+
 export class BattleModel {
   readonly schedule: Slot[];
   private readonly numMissileSlots: number;
   private readonly attacker: SideModel;
   private readonly defender: SideModel;
-  // Whether (slot, canonical A, canonical D) packs into one safe integer.
-  private readonly canonicalCodeFits: boolean;
-  // Whether (outcome, raw hpA, raw hpB) packs into one safe integer.
-  private readonly terminalCodeFits: boolean;
-  // Fallback when a fleet is too large for numeric packing: string keys are
-  // interned to dense ids so callers can still key by number.
-  private readonly internedIds = new Map<string, number>();
-  private readonly internedKeys: string[] = [];
   // Per slot: roster indices of ships that would contribute dice to that slot
   // while alive (initiative match plus a relevant weapon).
   private readonly slotDiceIndices: number[][];
@@ -201,13 +196,9 @@ export class BattleModel {
     string,
     TransitionTemplate | null
   >();
-  private readonly slotOutcomeCache = new Map<string, SlotOutcome[]>();
-  // Deterministic NPC/DPS assignment results keyed by everything the planners
-  // read (see heuristicMemoKey). Values are the resulting target HP per
-  // canonical group in (current HP, roster index) order.
-  private readonly heuristicMemo = new Map<string, number[]>();
-  private readonly heuristicContexts = new Map<string, HeuristicMemoContext>();
-  private readonly slotTailSignatures: string[];
+  // Whether a planner's target order can ignore the roster layout, by slot,
+  // planner and shooter shield (see plannerOrderIsGroupFree).
+  private readonly groupOrderFree = new Map<string, boolean>();
   private readonly slotTailActivations: string[][];
   private readonly assignmentHelper = new BinnedDamageAssignmentHelper();
 
@@ -241,20 +232,6 @@ export class BattleModel {
     this.slotTailActivations = this.schedule.map((_, index) =>
       this.targetMissileTailActivations(index)
     );
-    this.slotTailSignatures = this.slotTailActivations.map(
-      (activations, index) =>
-        this.schedule[index].missile ? `m${activations.join(',')}` : 'c'
-    );
-    this.canonicalCodeFits =
-      Math.max(1, this.schedule.length) *
-        this.attacker.canonicalRadix *
-        this.defender.canonicalRadix <=
-      Number.MAX_SAFE_INTEGER;
-    this.terminalCodeFits =
-      TERMINAL_OUTCOMES.length *
-        this.attacker.rawRadix *
-        this.defender.rawRadix <=
-      Number.MAX_SAFE_INTEGER;
     this.slotDiceIndices = this.schedule.map((slot) => {
       const templates = this.side(slot.role).templates;
       const indices: number[] = [];
@@ -307,7 +284,6 @@ export class BattleModel {
       return template;
     });
     const canonicalGroups = this.buildCanonicalGroups(templates);
-    const rawWeights = BattleModel.rawWeights(templates);
     // NPC rosters never hold the Antimatter Splitter (Fleet applies the same
     // rule), so a flag passed for one is ignored.
     const playerSplitter =
@@ -323,9 +299,6 @@ export class BattleModel {
       // rule).
       BattleModel.rosterDamageType(templates, selectedDamageType),
       canonicalGroups,
-      canonicalGroups.reduce((radix, group) => radix * group.radix, 1),
-      rawWeights,
-      BattleModel.rawRadix(templates, rawWeights),
       new Set(templates.map((ship) => ship.shields)).size > 1,
       this.materializeFleet(templates, initialHp, playerSplitter)
     );
@@ -371,118 +344,41 @@ export class BattleModel {
   // Interchangeable ships (same config) collapse: sort HP within each config
   // group. Slot index captures missile-consumption (missiles are a prefix).
   // This readable form and canonicalCode() identify exactly the same states.
-  canonicalKey(state: WorkingState): string {
-    const side = (groups: CanonicalGroup[], hp: number[]): string =>
-      groups
-        .map(({ key, indices, hpWeights }) => {
-          let hpCode = 0;
-          for (const index of indices) hpCode += hpWeights[hp[index]];
-          return `${key}=${hpCode}`;
-        })
-        .join(';');
-    return `${state.slot}|A:${side(
-      this.attacker.canonicalGroups,
-      state.hpA
-    )}|D:${side(this.defender.canonicalGroups, state.hpB)}`;
+  canonicalKey({ hpA, hpB, slot }: WorkingState): string {
+    const attacker = this.sideKey(this.attacker, hpA);
+    return `${slot}|A:${attacker}|D:${this.sideKey(this.defender, hpB)}`;
   }
 
-  // Numeric form of canonicalKey(): slot, then each side's canonical group
-  // histogram codes stacked as mixed radix. Falls back to an interned id of the
-  // string key when the fleets are too large for one safe integer.
-  canonicalCode(state: WorkingState): number {
-    if (!this.canonicalCodeFits) return this.intern(this.canonicalKey(state));
-    const sideA = this.factsOf(this.attacker, state.hpA).code;
-    const sideD = this.factsOf(this.defender, state.hpB).code;
-    return (
-      state.slot +
-      this.schedule.length * (sideA + this.attacker.canonicalRadix * sideD)
-    );
+  // Numeric form of canonicalKey().
+  canonicalCode({ hpA, hpB, slot }: WorkingState): number {
+    const a = this.factsOf(this.attacker, hpA).code;
+    const d = this.factsOf(this.defender, hpB).code;
+    return slot + this.schedule.length * (a + MAX_SIDE_CODES * d);
   }
 
-  // Inverse of canonicalCode(): the readable canonicalKey() of a packed code.
-  canonicalKeyFromCode(code: number): string {
-    if (!this.canonicalCodeFits) return this.internedKeys[code];
-    const slot = code % this.schedule.length;
-    let rest = (code - slot) / this.schedule.length;
-    const sideA = rest % this.attacker.canonicalRadix;
-    rest = (rest - sideA) / this.attacker.canonicalRadix;
-    const side = (groups: CanonicalGroup[], sideCode: number): string => {
-      const parts: string[] = [];
-      let remaining = sideCode;
-      for (const group of groups) {
-        const hpCode = remaining % group.radix;
-        remaining = (remaining - hpCode) / group.radix;
-        parts.push(`${group.key}=${hpCode}`);
-      }
-      return parts.join(';');
-    };
-    return `${slot}|A:${side(this.attacker.canonicalGroups, sideA)}|D:${side(
-      this.defender.canonicalGroups,
-      rest
-    )}`;
-  }
-
-  // Numeric identity of an absorbing terminal: outcome plus both raw HP
-  // vectors (roster order, not canonicalized) so survivor detail is preserved.
+  // Numeric identity of an absorbing terminal: outcome plus both sides' HP, so
+  // survivor detail is preserved.
   terminalCode(outcome: Terminal, hpA: number[], hpB: number[]): number {
-    if (!this.terminalCodeFits) {
-      return this.intern(`T|${outcome}|${hpA.join('.')}|${hpB.join('.')}`);
-    }
-    const rawA = BattleModel.rawSideCode(this.attacker.rawWeights, hpA);
-    const rawD = BattleModel.rawSideCode(this.defender.rawWeights, hpB);
     return (
       TERMINAL_OUTCOMES.indexOf(outcome) +
-      TERMINAL_OUTCOMES.length * (rawA + this.attacker.rawRadix * rawD)
+      TERMINAL_OUTCOMES.length * this.canonicalCode({ hpA, hpB, slot: 0 })
     );
   }
 
-  private intern(key: string): number {
-    let id = this.internedIds.get(key);
-    if (id === undefined) {
-      id = this.internedKeys.length;
-      this.internedIds.set(key, id);
-      this.internedKeys.push(key);
+  private sideKey({ canonicalGroups }: SideModel, hp: number[]): string {
+    let key = '';
+    for (const { indices, hpWeights } of canonicalGroups) {
+      let count = 0;
+      for (const i of indices) count += hpWeights[hp[i]];
+      key += `${count};`;
     }
-    return id;
+    return key;
   }
 
-  private static canonicalSideCode(
-    groups: CanonicalGroup[],
-    hp: number[]
-  ): number {
-    let code = 0;
-    let scale = 1;
-    for (let g = 0; g < groups.length; g++) {
-      const { indices, hpWeights, radix } = groups[g];
-      let hpCode = 0;
-      for (let i = 0; i < indices.length; i++) {
-        hpCode += hpWeights[hp[indices[i]]];
-      }
-      code += hpCode * scale;
-      scale *= radix;
-    }
-    return code;
-  }
-
-  private static rawWeights(templates: Ship[]): number[] {
-    const weights: number[] = [];
-    let scale = 1;
-    for (const template of templates) {
-      weights.push(scale);
-      scale *= template.maxHP() + 1;
-    }
-    return weights;
-  }
-
-  private static rawRadix(templates: Ship[], weights: number[]): number {
-    if (templates.length === 0) return 1;
-    const last = templates.length - 1;
-    return weights[last] * (templates[last].maxHP() + 1);
-  }
-
-  private static rawSideCode(weights: number[], hp: number[]): number {
-    let code = 0;
-    for (let i = 0; i < weights.length; i++) code += hp[i] * weights[i];
+  private sideCode(side: SideModel, hp: number[]): number {
+    const key = this.sideKey(side, hp);
+    const code = side.codes.get(key) ?? side.codes.size;
+    side.codes.set(key, code);
     return code;
   }
 
@@ -494,19 +390,13 @@ export class BattleModel {
       if (indices) indices.push(index);
       else byKey.set(key, [index]);
     });
-    return Array.from(byKey, ([key, indices]) => {
-      const base = indices.length + 1;
-      const maxHp = Math.max(
-        ...indices.map((index) => templates[index].maxHP())
-      );
-      const hpWeights = [1];
-      for (let hp = 1; hp <= maxHp; hp++) {
-        hpWeights.push(hpWeights[hp - 1] * base);
-      }
-      // Largest code is every ship at maxHp: |group| * base^maxHp < base^(maxHp+1).
-      const radix = hpWeights[maxHp] * base;
-      return { key, indices, hpWeights, radix };
-    }).sort((a, b) => a.key.localeCompare(b.key));
+    return Array.from(byKey.values(), (indices) => ({
+      indices,
+      hpWeights: Array.from(
+        { length: templates[indices[0]].maxHP() + 1 },
+        (_, hp) => (indices.length + 1) ** hp
+      ),
+    }));
   }
 
   // Vectors are never mutated, so the same array always has the same facts.
@@ -515,7 +405,7 @@ export class BattleModel {
     if (!facts) {
       const living = side.templates.filter((_, i) => hp[i] > 0);
       facts = {
-        code: BattleModel.canonicalSideCode(side.canonicalGroups, hp),
+        code: this.sideCode(side, hp),
         alive: living.length > 0,
         hasCannons: living.some((ship) => ship.hasCannons()),
         minShield: living.length
@@ -626,55 +516,6 @@ export class BattleModel {
     return Array.from(activations).sort();
   }
 
-  // Mixed-radix HP histogram per canonical group; equal codes mean equal
-  // (configKey, HP) multisets. Same encoding as canonicalKey.
-  private hpMultisetCode(groups: CanonicalGroup[], hp: number[]): string {
-    let code = '';
-    for (let g = 0; g < groups.length; g++) {
-      const { indices, hpWeights } = groups[g];
-      let groupCode = 0;
-      for (let k = 0; k < indices.length; k++) {
-        groupCode += hpWeights[hp[indices[k]]];
-      }
-      code += g === 0 ? `${groupCode}` : `,${groupCode}`;
-    }
-    return code;
-  }
-
-  // Shots in the order the binned helper will process them.
-  private shotSignature(shots: Shot[]): string {
-    return sortShotsForAssignment(shots)
-      .map((shot) => `${shot.roll},${shot.computers},${shot.damage}`)
-      .join(';');
-  }
-
-  // `shooterShield` is the shooting fleet's minimum living shield: the
-  // planners rank target ships partly by how well they would hit back.
-  private heuristicContext(
-    target: SideModel,
-    damageType: HeuristicDamageType,
-    shooterShield: number,
-    fromSlot: number
-  ): HeuristicMemoContext {
-    const tail = this.slotTailSignatures[fromSlot];
-    const contextKey = `${target.role}|${damageType}|${shooterShield}|${tail}`;
-    let context = this.heuristicContexts.get(contextKey);
-    if (context === undefined) {
-      context = {
-        prefix: `${contextKey}|`,
-        groupOrderFree: this.plannerOrderIsGroupFree(
-          target.templates,
-          target.canonicalGroups,
-          damageType,
-          shooterShield,
-          this.slotTailActivations[fromSlot]
-        ),
-      };
-      this.heuristicContexts.set(contextKey, context);
-    }
-    return context;
-  }
-
   // Whether the planner's own ship ordering can tie two ships from different
   // configuration groups. The planners sort with a stable comparator, so a
   // tie is observable as both input orders being preserved. Representatives
@@ -740,45 +581,6 @@ export class BattleModel {
     return true;
   }
 
-  // Living ships of each group in (current HP, roster index) order: the order
-  // the planners' stable sort leaves interchangeable ships in.
-  private encodeGroupedHp(
-    groups: CanonicalGroup[],
-    oldHp: number[],
-    newHp: number[]
-  ): number[] {
-    const encoded: number[] = [];
-    for (const { indices, hpWeights } of groups) {
-      const maxHp = hpWeights.length - 1;
-      for (let hp = 1; hp <= maxHp; hp++) {
-        for (let k = 0; k < indices.length; k++) {
-          const index = indices[k];
-          if (oldHp[index] === hp) encoded.push(newHp[index]);
-        }
-      }
-    }
-    return encoded;
-  }
-
-  private applyGroupedHp(
-    groups: CanonicalGroup[],
-    oldHp: number[],
-    encoded: number[]
-  ): number[] {
-    const result = oldHp.slice();
-    let next = 0;
-    for (const { indices, hpWeights } of groups) {
-      const maxHp = hpWeights.length - 1;
-      for (let hp = 1; hp <= maxHp; hp++) {
-        for (let k = 0; k < indices.length; k++) {
-          const index = indices[k];
-          if (oldHp[index] === hp) result[index] = encoded[next++];
-        }
-      }
-    }
-    return result;
-  }
-
   // The upcoming-phase tail a heuristic planner reads. Only leading missile
   // phases matter (DPS returns cannon priority at the first non-missile phase),
   // so cannon slots need no tail; missile slots need the remaining missile
@@ -836,13 +638,13 @@ export class BattleModel {
     // Dice, self-damage and target assignment depend on the joint state only
     // through the transition key, so joint states sharing a key reuse one
     // template and pay only the joint advance step per outcome.
-    const key = this.canonicalCodeFits ? this.transitionKey(state, ctx) : null;
-    const cached = key === null ? undefined : this.transitionMemo.get(key);
+    const key = this.transitionKey(state, ctx);
+    const cached = this.transitionMemo.get(key);
     if (cached) {
       return this.composeMove(cached, shooter, shooterHp, state.slot);
     }
     const { template, reusable } = this.computeTransition(state, ctx);
-    if (key !== null && cached === undefined) {
+    if (cached === undefined) {
       this.transitionMemo.set(key, reusable ? template : null);
     }
     return this.composeMove(template, shooter, shooterHp, state.slot);
@@ -952,6 +754,8 @@ export class BattleModel {
       shooter: shooter.scratch,
       target: target.scratch,
       shooterDirty: true,
+      outcomes,
+      plans: new Map(),
     };
     const templateOutcomes = outcomes.map((outcome) => {
       ctx.checkDeadline?.();
@@ -970,7 +774,10 @@ export class BattleModel {
       template: {
         decisionRole:
           assignmentControl.kind === 'decision' ? assignmentControl.role : null,
-        outcomes: templateOutcomes,
+        outcomes:
+          assignmentControl.kind === 'decision'
+            ? templateOutcomes
+            : mergeOutcomes(templateOutcomes),
       },
       reusable,
     };
@@ -1006,10 +813,6 @@ export class BattleModel {
   }
 
   // The slot's dice outcomes for the given living shooters and target HP.
-  // Outcomes are shared by every expansion that enumerates the same dice
-  // against the same shields, cap and damage ceiling, so the cache key must
-  // hold every input of the enumeration. A capped or aborted enumeration is
-  // not cached, so a later context with a larger budget can retry it.
   private slotOutcomes(
     slotIndex: number,
     shooter: SideModel,
@@ -1031,31 +834,16 @@ export class BattleModel {
           )
         : Infinity;
     const enemyShields = this.livingShields(shooter.opponent, targetHp);
-    const outcomeKey = [
-      slotIndex,
-      livingShooterIdx.join(','),
-      enemyShields.join(','),
-      slot.missile ? 'm' : 'c',
-      shooter.splitter ? 's' : 'n',
+    const outcomes = enumerateSlotOutcomes(
+      shooterShips,
+      slot.missile,
+      enemyShields,
+      slot.missile ? false : shooter.splitter,
       ctx.maxOutcomes,
-      ordinaryDamageCeiling,
-    ].join('|');
-
-    let outcomes = this.slotOutcomeCache.get(outcomeKey);
-    if (outcomes === undefined) {
-      const enumerated = enumerateSlotOutcomes(
-        shooterShips,
-        slot.missile,
-        enemyShields,
-        slot.missile ? false : shooter.splitter,
-        ctx.maxOutcomes,
-        abortCheck(ctx),
-        ordinaryDamageCeiling
-      );
-      if (enumerated === null) throw new SolveAborted('expand cap exceeded');
-      this.slotOutcomeCache.set(outcomeKey, enumerated);
-      outcomes = enumerated;
-    }
+      abortCheck(ctx),
+      ordinaryDamageCeiling
+    );
+    if (outcomes === null) throw new SolveAborted('expand cap exceeded');
     ctx.checkDeadline?.();
     return outcomes;
   }
@@ -1072,12 +860,20 @@ export class BattleModel {
     control: AssignmentControl
   ): boolean {
     if (control.kind === 'decision' || this.slotHasRift[slotIndex]) return true;
-    return this.heuristicContext(
-      shooter.opponent,
-      control.damageType,
-      this.factsOf(shooter, shooterHp).minShield,
-      slotIndex
-    ).groupOrderFree;
+    const { minShield } = this.factsOf(shooter, shooterHp);
+    const key = `${slotIndex}|${control.damageType}|${minShield}`;
+    let free = this.groupOrderFree.get(key);
+    if (free === undefined) {
+      free = this.plannerOrderIsGroupFree(
+        shooter.opponent.templates,
+        shooter.opponent.canonicalGroups,
+        control.damageType,
+        minShield,
+        this.slotTailActivations[slotIndex]
+      );
+      this.groupOrderFree.set(key, free);
+    }
+    return free;
   }
 
   // Return a finite ceiling only when it actually changes at least one
@@ -1128,7 +924,6 @@ export class BattleModel {
     ctx: ExpandContext,
     scratch: OutcomeScratch
   ): TemplateOutcome {
-    ctx.checkDeadline?.();
     const shooterHp = shooter.hp(state);
     const targetHp = shooter.opponent.hp(state);
     // The shooter scratch fleet holds this state's HP for every outcome of one
@@ -1143,12 +938,10 @@ export class BattleModel {
       );
       scratch.shooterDirty = false;
     }
-    ctx.checkDeadline?.();
 
     const newShooterHp = slot.missile
       ? null
       : this.applyRiftSelfDamage(outcome.selfDamage, scratch);
-    ctx.checkDeadline?.();
 
     if (
       outcome.shots.length === 0 ||
@@ -1243,14 +1036,7 @@ export class BattleModel {
   }
 
   // Heuristic assignment follows the fleet's selected deterministic policy.
-  // The planners are deterministic functions of the shot sequence, the
-  // living targets' (config, HP) in roster order, the shooter's minimum
-  // shield and the missile-phase tail, so their result is memoized on
-  // exactly that. Ships sharing a configKey are interchangeable for the
-  // solver (canonicalKey sorts HP within a group, and the helper's own memo
-  // remaps plans across such ships), so the result is stored per group in
-  // (HP, roster) order and replayed onto the current roster; with a tie-free
-  // planner ordering this reproduces the planner's raw HP vector exactly.
+  // One plan covers every dice outcome of the expansion.
   private heuristicTargets(
     slotIndex: number,
     shots: Shot[],
@@ -1260,42 +1046,36 @@ export class BattleModel {
     ctx: ExpandContext,
     scratch: OutcomeScratch
   ): number[][] {
-    const target = shooter.opponent;
-    const groups = target.canonicalGroups;
     // The shooter scratch fleet already carries this outcome's self-damage.
     const shooterShield = scratch.shooter.fleet.getMinShield();
-    const context = this.heuristicContext(
-      target,
-      damageType,
-      shooterShield,
-      slotIndex
-    );
-    const targetSignature = context.groupOrderFree
-      ? this.hpMultisetCode(groups, targetHp)
-      : targetHp.join('.');
-    const memoKey = `${context.prefix}${this.shotSignature(shots)}|${targetSignature}`;
-    const cached = this.heuristicMemo.get(memoKey);
-    if (cached !== undefined) {
-      return [this.applyGroupedHp(groups, targetHp, cached)];
+    let plan = scratch.plans.get(shooterShield);
+    if (!plan) {
+      const { ships } = scratch.target;
+      this.resetMaterializedFleet(
+        scratch.target,
+        shooter.opponent.templates,
+        targetHp
+      );
+      const living = Array.from(ships.keys()).filter((i) => targetHp[i] > 0);
+      const volleys = scratch.outcomes.map((outcome) => outcome.shots);
+      const damage = this.assignmentHelper.planVolleys(
+        volleys,
+        living.map((i) => ships[i]),
+        damageType,
+        this.buildPhaseTail(slotIndex),
+        shooterShield
+      );
+      plan = new Map(
+        volleys.map((volley, v) => {
+          const hp = targetHp.slice();
+          for (let i = 0; i < living.length; i++) hp[living[i]] -= damage[v][i];
+          return [volley, hp];
+        })
+      );
+      scratch.plans.set(shooterShield, plan);
+      ctx.checkDeadline?.();
     }
-
-    const targetMat = scratch.target;
-    this.resetMaterializedFleet(targetMat, target.templates, targetHp);
-    const targetLiving = targetMat.ships.filter((s) => s.isAlive());
-    this.assignmentHelper.assignDamage(
-      shots,
-      targetLiving,
-      damageType,
-      this.buildPhaseTail(slotIndex),
-      shooterShield
-    );
-    ctx.checkDeadline?.();
-    const newTargetHp = this.livingHpVector(targetMat.ships);
-    this.heuristicMemo.set(
-      memoKey,
-      this.encodeGroupedHp(groups, targetHp, newTargetHp)
-    );
-    return [newTargetHp];
+    return [plan.get(shots)!];
   }
 
   // A player fleet in minimax mode decides every assignment, including those

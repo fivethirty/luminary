@@ -67,7 +67,7 @@ export class Battle {
       const phaseCount = phases.length;
       for (let i = 0; i < phaseCount; i++) {
         const phase = phases.shift()!;
-        if (phase.ships.filter((ship) => ship.isAlive()).length > 0) {
+        if (phase.ships.some((ship) => ship.isAlive())) {
           phases.push(phase);
         }
         const cannonResult = this.resolveCannonPhase(phase, phases);

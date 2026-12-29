@@ -412,7 +412,7 @@ test(
         { preset: 'starbase', quantity: 4 },
       ],
     };
-    await open(`/${battleLink(full, full)}`);
+    await open(`/${battleLink(full, full, full)}`);
     // The page only stays responsive if the battle runs in the worker.
     await js(`void (() => {
       let last = performance.now();
