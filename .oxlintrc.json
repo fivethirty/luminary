@@ -11,12 +11,6 @@
   },
   "overrides": [
     {
-      "files": ["src/sw.js"],
-      "env": {
-        "serviceworker": true
-      }
-    },
-    {
       "files": ["src/engine/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"] }]
