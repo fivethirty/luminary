@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType } from './ship';
 import { DamageType } from 'src/constants';
-import { BattleModel, ExpandContext, WorkingState } from './battle-state';
+import {
+  BattleModel,
+  ExpandContext,
+  SolveAborted,
+  WorkingState,
+} from './battle-state';
 
 const CTX: ExpandContext = {
   decisionRoles: [],
@@ -106,16 +111,16 @@ describe('BattleModel', () => {
       const model = new BattleModel([make()], [make()], false, false);
       let deadlineChecks = 0;
 
-      const exp = model.expand(model.initialState(), {
-        decisionRoles: [],
-        maxOutcomes: 100_000,
-        deadlineExceeded: () => ++deadlineChecks >= 2,
-      });
+      const expand = () =>
+        model.expand(model.initialState(), {
+          decisionRoles: [],
+          maxOutcomes: 100_000,
+          checkDeadline: () => {
+            if (++deadlineChecks >= 2) throw new SolveAborted('out of time');
+          },
+        });
 
-      expect(exp).toEqual({
-        kind: 'fail',
-        reason: 'time budget exceeded',
-      });
+      expect(expand).toThrow('out of time');
       expect(deadlineChecks).toBe(2);
     });
 

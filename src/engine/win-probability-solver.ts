@@ -6,6 +6,8 @@ import {
   BattleModel,
   ExpandContext,
   Role,
+  SolveAborted,
+  Successor,
   Terminal,
   WorkingState,
 } from './battle-state';
@@ -65,11 +67,6 @@ const DECISION_TIE_EPSILON = 1e-9;
 // Long loops check elapsed time in proportion to their cheap inner work. More
 // expensive state expansions have their own finer-grained abort callback.
 const DEADLINE_CHECK_INTERVAL = 256;
-// Chance-node dice outcomes that reach the same successor share one stored
-// edge with summed probability. Exact; measured at about 3% fewer edges on the
-// 14-ship mirror with no material time change.
-const MERGE_DUPLICATE_SUCCESSORS = true;
-
 // Node role / terminal tags stored in the flat graph arrays.
 const ROLE_NONE = 0;
 const ROLE_A = 1;
@@ -111,9 +108,7 @@ class Float64Buffer {
   }
 }
 
-type TerminalMassResult =
-  | { ok: true; absorbed: Float64Array; residual: number }
-  | { ok: false; reason: 'time budget exceeded' };
+type TerminalMass = { absorbed: Float64Array; residual: number };
 
 // Strongly connected components of the state graph. Component c holds
 // nodes[start[c] .. start[c + 1]), and components are listed successors first
@@ -268,8 +263,9 @@ export class WinProbabilitySolver {
   // Scratch map from node index to position inside the component being solved
   // exactly (-1 outside it); allocated once per solve.
   private componentLocal: Int32Array = new Int32Array(0);
-  // Work counter for deadline checks inside nodeValue/pushMass callers.
+  // Counts cheap inner work, so the clock is read in proportion to it.
   private work = 0;
+  private nextCheck = DEADLINE_CHECK_INTERVAL;
 
   constructor(
     private readonly model: BattleModel,
@@ -284,7 +280,7 @@ export class WinProbabilitySolver {
           ? (options.decisionRoles ?? ['A', 'D'])
           : [],
       maxOutcomes: this.caps.maxOutcomesPerSlot,
-      deadlineExceeded: () => this.timeBudgetExceeded(),
+      checkDeadline: () => this.checkDeadline(),
     };
     this.edgeOptionStart.push(0);
   }
@@ -303,74 +299,75 @@ export class WinProbabilitySolver {
       this.caps.maxMillis === Infinity
         ? Infinity
         : this.now() + this.caps.maxMillis;
-    const built = this.buildGraph();
-    if (!built.ok) {
+    const result = this.attempt(() => {
+      this.buildGraph();
+      return this.iterate();
+    });
+    if (!result.ok) {
       this.solved = {
         ok: false,
         winProbability: NaN,
         states: this.nodeCount,
         sweeps: 0,
-        reason: built.reason,
+        reason: result.reason,
       };
       return this.solved;
     }
-    const iter = this.iterate();
     const raw = this.values[this.initialIndex];
-    const winProbability = this.perspective === 'A' ? raw : 1 - raw;
     this.solved = {
-      ok: iter.ok,
-      winProbability,
+      ok: true,
+      winProbability: this.perspective === 'A' ? raw : 1 - raw,
       states: this.nodeCount,
-      sweeps: iter.sweeps,
-      reason: iter.reason,
+      sweeps: result.value,
     };
     return this.solved;
   }
 
+  // Runs one stage of the solve, turning an abort into its reason.
+  private attempt<T>(
+    stage: () => T
+  ): { ok: true; value: T } | { ok: false; reason: string } {
+    try {
+      return { ok: true, value: stage() };
+    } catch (error) {
+      if (!(error instanceof SolveAborted)) throw error;
+      return { ok: false, reason: error.message };
+    }
+  }
+
   // Every way the battle can end, with its probability, under the solved policy.
   solveTerminalDistribution(): TerminalDistributionResult {
-    if (this.terminalDistribution) return this.terminalDistribution;
+    this.terminalDistribution ??= this.computeTerminalDistribution();
+    return this.terminalDistribution;
+  }
+
+  private computeTerminalDistribution(): TerminalDistributionResult {
     const solved = this.solve();
-    if (!solved.ok) {
-      this.terminalDistribution = this.terminalDistributionFailure(
-        solved.reason ?? 'solve failed'
-      );
-      return this.terminalDistribution;
+    const mass = solved.ok
+      ? this.attempt(() => this.propagateTerminalMass())
+      : { ok: false as const, reason: solved.reason! };
+    if (!mass.ok) {
+      return {
+        ok: false,
+        reason: mass.reason,
+        entries: [],
+        residual: NaN,
+        states: this.nodeCount,
+      };
     }
-    const propagated = this.propagateTerminalMass();
-    if (!propagated.ok) {
-      this.terminalDistribution = this.terminalDistributionFailure(
-        propagated.reason
-      );
-      return this.terminalDistribution;
-    }
-    const { absorbed, residual } = propagated;
+    const { absorbed, residual } = mass.value;
     const entries: TerminalDistributionEntry[] = [];
     for (let i = 0; i < this.nodeCount; i++) {
-      if (i % DEADLINE_CHECK_INTERVAL === 0 && this.timeBudgetExceeded()) {
-        this.terminalDistribution = this.terminalDistributionFailure(
-          'time budget exceeded'
-        );
-        return this.terminalDistribution;
-      }
-      const probability = absorbed[i];
-      if (probability === 0) continue;
       const terminal = this.terminalInfo.get(i);
-      if (!terminal) continue;
+      if (!terminal || absorbed[i] === 0) continue;
       entries.push({
-        probability,
+        probability: absorbed[i],
         outcome: terminal.outcome,
         hpA: [...terminal.hpA],
         hpB: [...terminal.hpB],
       });
     }
-    this.terminalDistribution = {
-      ok: true,
-      entries,
-      residual,
-      states: this.nodeCount,
-    };
-    return this.terminalDistribution;
+    return { ok: true, entries, residual, states: this.nodeCount };
   }
 
   canonicalKey(state: WorkingState): string {
@@ -461,6 +458,9 @@ export class WinProbabilitySolver {
   }
 
   private newNode(): number {
+    if (this.nodeCount >= this.caps.maxStates) {
+      throw new SolveAborted('maxStates exceeded');
+    }
     const idx = this.nodeCount++;
     this.nodeEdgeStart.push(0);
     this.nodeEdgeEnd.push(0);
@@ -475,150 +475,71 @@ export class WinProbabilitySolver {
     this.terminalInfo.set(idx, info);
   }
 
-  private buildGraph(): { ok: boolean; reason?: string } {
-    const initial = this.model.initialState();
-    const initialCode = this.model.canonicalCode(initial);
-    const stack: { state: WorkingState; code: number }[] = [
-      { state: initial, code: initialCode },
-    ];
-    // A state can be reached by many dice outcomes before it is expanded. Keep
-    // only one pending stack entry instead of scheduling duplicate work that is
-    // later discarded by `expanded`.
-    const scheduled = new Set<number>([initialCode]);
-    // Provisional index reservation so edges can reference successors by index
-    // before those successors are expanded.
-    const indexOf = (code: number): number => {
+  private buildGraph(): void {
+    // A state gets its node, and its one place on the stack, when it is first
+    // reached, so edges can point at it before it is expanded.
+    const stack: { state: WorkingState; idx: number }[] = [];
+    const indexOfState = (state: WorkingState): number => {
+      const code = this.model.canonicalCode(state);
       let idx = this.codeToIndex.get(code);
       if (idx === undefined) {
         idx = this.newNode();
         this.codeToIndex.set(code, idx);
+        stack.push({ state, idx });
       }
       return idx;
     };
-    // Terminal outcomes dedup into nodes too, keyed by outcome + HP vectors so
-    // survivor information is preserved for the forward pass.
-    const terminalIndexOf = (info: TerminalInfo): number => {
-      const code = this.model.terminalCode(info.outcome, info.hpA, info.hpB);
+    // Terminals are nodes too, keyed by outcome + HP vectors so survivors can
+    // be read off after the forward pass.
+    const indexOf = (option: Successor): number => {
+      if ('state' in option) return indexOfState(option.state);
+      const { terminal: outcome, hpA, hpB } = option;
+      const code = this.model.terminalCode(outcome, hpA, hpB);
       let idx = this.terminalCodeToIndex.get(code);
       if (idx === undefined) {
         idx = this.newNode();
         this.terminalCodeToIndex.set(code, idx);
-        this.markTerminal(idx, info);
+        this.markTerminal(idx, { outcome, hpA, hpB });
       }
       return idx;
     };
-    const expanded = new Set<number>();
 
-    this.initialIndex = indexOf(initialCode);
+    this.initialIndex = indexOfState(this.model.initialState());
 
     while (stack.length > 0) {
-      const { state, code } = stack.pop()!;
-      scheduled.delete(code);
-      if (expanded.has(code)) continue;
-      expanded.add(code);
-      if (this.nodeCount > this.caps.maxStates) {
-        return { ok: false, reason: 'maxStates exceeded' };
-      }
+      const { state, idx } = stack.pop()!;
       // Expansion cost varies enormously by state, so check every state and
       // let BattleModel share this deadline inside its expensive work.
-      if (this.timeBudgetExceeded()) {
-        return { ok: false, reason: 'time budget exceeded' };
-      }
-      const idx = indexOf(code);
-
+      this.checkDeadline();
       const exp = this.model.expand(state, this.ctx);
-      if (exp.kind === 'fail') {
-        return { ok: false, reason: exp.reason };
-      }
       if (exp.kind === 'terminal') {
-        this.markTerminal(idx, {
-          outcome: exp.outcome,
-          hpA: state.hpA,
-          hpB: state.hpB,
-        });
+        const { hpA, hpB } = state;
+        this.markTerminal(idx, { outcome: exp.outcome, hpA, hpB });
         continue;
       }
 
       const firstEdge = this.edgeProb.length;
       this.nodeEdgeStart.data[idx] = firstEdge;
-      // Distinct dice outcomes of a chance node that land in the same successor
-      // are one edge with summed probability; decision nodes keep every
-      // outcome because their option lists are compared by the solved policy.
-      const mergeChance =
-        MERGE_DUPLICATE_SUCCESSORS && exp.decisionRole === null;
-      for (let edgeIndex = 0; edgeIndex < exp.edges.length; edgeIndex++) {
-        if (this.timeBudgetExceeded()) {
-          return { ok: false, reason: 'time budget exceeded' };
-        }
-        const edge = exp.edges[edgeIndex];
-        if (mergeChance && edge.options.length === 1) {
-          const opt = edge.options[0];
-          let succ: number;
-          if ('terminal' in opt) {
-            succ = terminalIndexOf({
-              outcome: opt.terminal,
-              hpA: opt.hpA,
-              hpB: opt.hpB,
-            });
-          } else {
-            const ocode = this.model.canonicalCode(opt.state);
-            succ = indexOf(ocode);
-            if (!expanded.has(ocode) && !scheduled.has(ocode)) {
-              scheduled.add(ocode);
-              stack.push({ state: opt.state, code: ocode });
-            }
+      for (const { prob, options } of exp.edges) {
+        this.checkDeadline();
+        if (exp.decisionRole === null) {
+          // Dice outcomes that land in the same successor are one edge with
+          // summed probability. Decision nodes keep every outcome because the
+          // solved policy compares their option lists.
+          const successor = indexOf(options[0]);
+          const existing = this.findEdge(firstEdge, successor);
+          if (existing !== -1) {
+            this.edgeProb.data[existing] += prob;
+            continue;
           }
-          let merged = false;
-          for (let e = firstEdge; e < this.edgeProb.length; e++) {
-            if (this.optionNode.data[this.edgeOptionStart.data[e]] === succ) {
-              this.edgeProb.data[e] += edge.prob;
-              merged = true;
-              break;
-            }
-          }
-          if (!merged) {
-            this.optionNode.push(succ);
-            this.edgeProb.push(edge.prob);
-            this.edgeOptionStart.push(this.optionNode.length);
-          }
-          if (this.nodeCount > this.caps.maxStates) {
-            return { ok: false, reason: 'maxStates exceeded' };
-          }
-          continue;
-        }
-        for (
-          let optionIndex = 0;
-          optionIndex < edge.options.length;
-          optionIndex++
-        ) {
-          if (
-            optionIndex % DEADLINE_CHECK_INTERVAL === 0 &&
-            this.timeBudgetExceeded()
-          ) {
-            return { ok: false, reason: 'time budget exceeded' };
-          }
-          const opt = edge.options[optionIndex];
-          if ('terminal' in opt) {
-            this.optionNode.push(
-              terminalIndexOf({
-                outcome: opt.terminal,
-                hpA: opt.hpA,
-                hpB: opt.hpB,
-              })
-            );
-          } else {
-            const ocode = this.model.canonicalCode(opt.state);
-            this.optionNode.push(indexOf(ocode));
-            if (!expanded.has(ocode) && !scheduled.has(ocode)) {
-              scheduled.add(ocode);
-              stack.push({ state: opt.state, code: ocode });
-            }
-          }
-          if (this.nodeCount > this.caps.maxStates) {
-            return { ok: false, reason: 'maxStates exceeded' };
+          this.optionNode.push(successor);
+        } else {
+          for (const option of options) {
+            this.addWork(1);
+            this.optionNode.push(indexOf(option));
           }
         }
-        this.edgeProb.push(edge.prob);
+        this.edgeProb.push(prob);
         this.edgeOptionStart.push(this.optionNode.length);
       }
       this.nodeEdgeEnd.data[idx] = this.edgeProb.length;
@@ -630,7 +551,16 @@ export class WinProbabilitySolver {
             ? ROLE_D
             : ROLE_NONE;
     }
-    return { ok: true };
+  }
+
+  // The chance edge at or after `from` that leads to `successor`, or -1.
+  private findEdge(from: number, successor: number): number {
+    for (let e = from; e < this.edgeProb.length; e++) {
+      if (this.optionNode.data[this.edgeOptionStart.data[e]] === successor) {
+        return e;
+      }
+    }
+    return -1;
   }
 
   // Strongly connected components of the state graph, in Tarjan emission
@@ -638,10 +568,8 @@ export class WinProbabilitySolver {
   // it, so the order is a reverse topological order of the condensation.
   // Without healing, the only cycles are rounds in which nothing changes
   // (every shot misses), so nearly every component is a single state.
-  private componentOrder():
-    | { ok: true; components: ComponentOrder }
-    | { ok: false; reason: 'time budget exceeded' } {
-    if (this.components) return { ok: true, components: this.components };
+  private componentOrder(): ComponentOrder {
+    if (this.components) return this.components;
     const n = this.nodeCount;
     // Successor lists straight from the flat graph: node v's options occupy
     // optionNode[optionStart[edgeStart[v]] .. optionStart[edgeEnd[v]]) because
@@ -667,7 +595,6 @@ export class WinProbabilitySolver {
     let csp = 0;
     let emitted = 0;
     let counter = 0;
-    let work = 0;
     for (let root = 0; root < n; root++) {
       if (index[root] !== -1) continue;
       index[root] = low[root] = counter++;
@@ -677,12 +604,7 @@ export class WinProbabilitySolver {
       callPos[csp] = optionStart[edgeStart[root]];
       csp++;
       while (csp > 0) {
-        if (
-          ++work % DEADLINE_CHECK_INTERVAL === 0 &&
-          this.timeBudgetExceeded()
-        ) {
-          return { ok: false, reason: 'time budget exceeded' };
-        }
+        this.addWork(1);
         const v = callNode[csp - 1];
         const p = callPos[csp - 1];
         if (p < optionStart[edgeEnd[v]]) {
@@ -731,12 +653,11 @@ export class WinProbabilitySolver {
       cyclic: Uint8Array.from(cyclic),
       count: cyclic.length,
     };
-    return { ok: true, components: this.components };
+    return this.components;
   }
 
-  // Current value of non-terminal state i from its successors' values. Adds
-  // the outcomes and options it visited to `this.work` so callers can check
-  // the deadline in proportion to the work done.
+  // Current value of non-terminal state i from its successors' values. Counts
+  // the outcomes and options it visited as work.
   private nodeValue(i: number): number {
     const values = this.values;
     const edgeStart = this.nodeEdgeStart.data[i];
@@ -760,9 +681,9 @@ export class WinProbabilitySolver {
         }
         v += prob[e] * edgeVal;
       }
-      this.work += optionStart[end] - optionStart[edgeStart];
+      this.addWork(optionStart[end] - optionStart[edgeStart]);
     }
-    this.work += 1 + (end - edgeStart);
+    this.addWork(1 + (end - edgeStart));
     return v;
   }
 
@@ -773,34 +694,20 @@ export class WinProbabilitySolver {
   // swept with Gauss-Seidel over its own states until its estimated remaining
   // error is inside the convergence threshold, or, at the sweep cap, until
   // the last sweep moved less than the threshold (the documented acceptance
-  // rule). `sweeps` reports the most any swept component needed; an exactly
-  // solved component counts as one.
-  private iterate(): { ok: boolean; sweeps: number; reason?: string } {
+  // rule). Returns the most sweeps any component needed; an exactly solved
+  // component counts as one.
+  private iterate(): number {
     const n = this.nodeCount;
     this.values = new Float64Array(n);
     const values = this.values;
     const terminal = this.nodeTerminal.data;
     for (let i = 0; i < n; i++) {
-      if (i % DEADLINE_CHECK_INTERVAL === 0 && this.timeBudgetExceeded()) {
-        return { ok: false, sweeps: 0, reason: 'time budget exceeded' };
-      }
       if (terminal[i] !== TERMINAL_NONE) {
         values[i] = this.target(TERMINAL_TAGS[terminal[i] - 1]);
       }
     }
-    const ordered = this.componentOrder();
-    if (!ordered.ok) {
-      return { ok: false, sweeps: 0, reason: ordered.reason };
-    }
-    const { nodes: order, start, cyclic, count } = ordered.components;
-    const timedOut = (sweeps: number) => ({
-      ok: false,
-      sweeps,
-      reason: 'time budget exceeded',
-    });
+    const { nodes: order, start, cyclic, count } = this.componentOrder();
     let sweeps = 1;
-    let nextCheck = DEADLINE_CHECK_INTERVAL;
-    this.work = 0;
     this.componentLocal = new Int32Array(n).fill(-1);
     for (let c = 0; c < count; c++) {
       const from = start[c];
@@ -808,20 +715,12 @@ export class WinProbabilitySolver {
       if (cyclic[c] === 0) {
         const i = order[from];
         if (terminal[i] === TERMINAL_NONE) values[i] = this.nodeValue(i);
-        if (this.work >= nextCheck) {
-          nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
-          if (this.timeBudgetExceeded()) return timedOut(sweeps);
-        }
         continue;
       }
       if (
         to - from <= EXACT_COMPONENT_LIMIT &&
         this.solveComponentExactly(order, from, to)
       ) {
-        if (this.work >= nextCheck) {
-          nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
-          if (this.timeBudgetExceeded()) return timedOut(sweeps);
-        }
         continue;
       }
       let converged = false;
@@ -836,10 +735,6 @@ export class WinProbabilitySolver {
           const delta = Math.abs(v - values[i]);
           if (delta > maxDelta) maxDelta = delta;
           values[i] = v;
-          if (this.work >= nextCheck) {
-            nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
-            if (this.timeBudgetExceeded()) return timedOut(sweeps);
-          }
         }
         // Sweeps on a slow cycle shrink by a near-constant ratio r, which
         // leaves about r / (1 - r) times the last delta still to converge.
@@ -864,15 +759,11 @@ export class WinProbabilitySolver {
         sweeps = this.caps.maxSweeps;
       }
       if (!converged) {
-        return {
-          ok: false,
-          sweeps: this.caps.maxSweeps,
-          reason: 'value iteration did not converge',
-        };
+        throw new SolveAborted('value iteration did not converge');
       }
     }
-    if (this.timeBudgetExceeded()) return timedOut(sweeps);
-    return { ok: true, sweeps };
+    this.checkDeadline();
+    return sweeps;
   }
 
   // Solves one cyclic, decision-free component exactly. Its reach values obey
@@ -912,7 +803,7 @@ export class WinProbabilitySolver {
         if (column >= 0) matrix[row * size + column] -= prob[e];
         else rhs[row] += prob[e] * this.values[successor];
       }
-      this.work += 1 + (edgeEnd[i] - edgeStart[i]);
+      this.addWork(1 + (edgeEnd[i] - edgeStart[i]));
     }
     for (let k = from; k < to; k++) local[order[k]] = -1;
     if (!solveLinearSystem(matrix, rhs, size)) return false;
@@ -950,7 +841,7 @@ export class WinProbabilitySolver {
   }
 
   // Moves mass sitting on one state to its successors under the solved policy
-  // (or into `absorbed` at a terminal). Counts its work like nodeValue.
+  // (or into `absorbed` at a terminal).
   private pushMass(
     i: number,
     m: number,
@@ -959,7 +850,7 @@ export class WinProbabilitySolver {
   ): void {
     if (this.nodeTerminal.data[i] !== TERMINAL_NONE) {
       absorbed[i] += m;
-      this.work++;
+      this.addWork(1);
       return;
     }
     const edgeStart = this.nodeEdgeStart.data[i];
@@ -974,7 +865,7 @@ export class WinProbabilitySolver {
         : optionNode[optionStart[e]];
       mass[targetIdx] += prob[e] * m;
     }
-    this.work += 1 + (end - edgeStart);
+    this.addWork(1 + (end - edgeStart));
   }
 
   // Pushes mass through the components in topological order, so an acyclic
@@ -983,13 +874,9 @@ export class WinProbabilitySolver {
   // FORWARD_RESIDUAL is still in flight or FORWARD_MAX_STEPS passes have run;
   // what is left never terminates and stays out of `absorbed`, so it lands in
   // the residual the caller credits to the defender.
-  private propagateTerminalMass(): TerminalMassResult {
-    if (this.timeBudgetExceeded()) {
-      return { ok: false, reason: 'time budget exceeded' };
-    }
-    const ordered = this.componentOrder();
-    if (!ordered.ok) return ordered;
-    const { nodes: order, start, cyclic, count } = ordered.components;
+  private propagateTerminalMass(): TerminalMass {
+    this.checkDeadline();
+    const { nodes: order, start, cyclic, count } = this.componentOrder();
     const n = this.nodeCount;
     const mass = new Float64Array(n);
     const absorbed = new Float64Array(n);
@@ -998,8 +885,6 @@ export class WinProbabilitySolver {
     for (let c = 0; c < count; c++) cyclicCount += cyclic[c];
     const componentResidual = FORWARD_RESIDUAL / Math.max(1, cyclicCount);
 
-    let nextCheck = DEADLINE_CHECK_INTERVAL;
-    this.work = 0;
     for (let c = count - 1; c >= 0; c--) {
       const from = start[c];
       const to = start[c + 1];
@@ -1009,12 +894,6 @@ export class WinProbabilitySolver {
         if (m === 0) continue;
         mass[i] = 0;
         this.pushMass(i, m, mass, absorbed);
-        if (this.work >= nextCheck) {
-          nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
-          if (this.timeBudgetExceeded()) {
-            return { ok: false, reason: 'time budget exceeded' };
-          }
-        }
         continue;
       }
       // Discovery order follows the cycle's edges, so one pass carries mass
@@ -1026,12 +905,6 @@ export class WinProbabilitySolver {
           if (m === 0) continue;
           mass[i] = 0;
           this.pushMass(i, m, mass, absorbed);
-          if (this.work >= nextCheck) {
-            nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
-            if (this.timeBudgetExceeded()) {
-              return { ok: false, reason: 'time budget exceeded' };
-            }
-          }
         }
         let circulating = 0;
         for (let k = from; k < to; k++) circulating += mass[order[k]];
@@ -1041,35 +914,21 @@ export class WinProbabilitySolver {
     }
 
     let terminalMass = 0;
-    for (let i = 0; i < n; i++) {
-      if (i % DEADLINE_CHECK_INTERVAL === 0 && this.timeBudgetExceeded()) {
-        return { ok: false, reason: 'time budget exceeded' };
-      }
-      terminalMass += absorbed[i];
-    }
-    if (this.timeBudgetExceeded()) {
-      return { ok: false, reason: 'time budget exceeded' };
-    }
-    return {
-      ok: true,
-      absorbed,
-      residual: Math.max(0, 1 - terminalMass),
-    };
+    for (let i = 0; i < n; i++) terminalMass += absorbed[i];
+    this.checkDeadline();
+    return { absorbed, residual: Math.max(0, 1 - terminalMass) };
   }
 
-  private timeBudgetExceeded(): boolean {
-    return this.deadline !== Infinity && this.now() >= this.deadline;
+  private addWork(amount: number): void {
+    this.work += amount;
+    if (this.work < this.nextCheck) return;
+    this.nextCheck = this.work + DEADLINE_CHECK_INTERVAL;
+    this.checkDeadline();
   }
 
-  private terminalDistributionFailure(
-    reason: string
-  ): TerminalDistributionResult {
-    return {
-      ok: false,
-      reason,
-      entries: [],
-      residual: NaN,
-      states: this.nodeCount,
-    };
+  private checkDeadline(): void {
+    if (this.deadline !== Infinity && this.now() >= this.deadline) {
+      throw new SolveAborted('time budget exceeded');
+    }
   }
 }
