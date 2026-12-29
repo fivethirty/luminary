@@ -3,7 +3,7 @@ import {
   SHIP_ABBREVIATIONS,
   SHIP_NAMES,
   type ShipDropdownOption,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 
 const SHIP_TYPE_ABBREVIATIONS = Object.fromEntries(
   (Object.keys(SHIP_NAMES) as ShipDropdownOption[]).map((key) => [

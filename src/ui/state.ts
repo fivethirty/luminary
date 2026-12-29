@@ -6,8 +6,10 @@ import {
 import type {
   FleetMaterialLossSummary,
   ReputationDrawDistributionResult,
-} from '@ui/battle-impact';
-import { type FactionId, MAX_FLEETS } from '@ui/fleet-metadata';
+  SurvivorDistributionEntry,
+} from '@game/battle-impact';
+import { type FactionId } from '@game/factions';
+import { MAX_FLEETS } from '@ui/fleet-metadata';
 import {
   incompatibleShipsForType,
   isNpcComposition,
@@ -15,8 +17,8 @@ import {
   reconcileFactionStructure,
   rosterTypes,
   sanitizeFleetComposition,
-} from '@ui/fleet-rules';
-import { cloneShipConfig } from '@ui/ship-config';
+} from '@game/fleet-rules';
+import { cloneShipConfig } from '@game/ship-config';
 import {
   calculateBlueprint,
   cloneShipBlueprint,
@@ -28,13 +30,13 @@ import {
   partAllowedInSlot,
   type ShipBlueprint,
   type BlueprintShipType,
-} from '@ui/ship-parts';
+} from '@game/ship-parts';
 import {
   getStartingShipConfig,
   SHIP_QUANTITY_LIMITS,
   presetKeysForType,
   type ShipDropdownOption,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 
 let nextFleetId = 2;
 
@@ -61,11 +63,6 @@ export interface FleetState {
   //  - 'dps': remove the most enemy firepower per assignment
   //  - 'optimal': play the exactly-solved optimal assignment (default)
   plannerType: PlannerType;
-}
-
-export interface SurvivorDistributionEntry {
-  probability: number;
-  survivors: Record<string, Record<string, number>>;
 }
 
 const DEFAULT_SECTOR_POPULATION = 2;

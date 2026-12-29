@@ -1,5 +1,5 @@
 import { ShipType, type ShipConfig, type WeaponType } from '@calc/ship';
-import type { FactionId } from '@ui/fleet-metadata';
+import type { FactionId } from '@game/factions';
 
 import absorptionShieldImage from '../assets/ship-parts/absorption_shield.webp';
 import antimatterCannonImage from '../assets/ship-parts/antimatter_cannon.webp';

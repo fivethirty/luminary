@@ -9,7 +9,7 @@ import starbaseBlueprintImage from '../../../assets/ship-blueprints/blueprint_st
 import orbitalBlueprintImage from '../../../assets/ship-blueprints/blueprint_orbital.webp';
 
 import { ShipType } from '@calc/ship';
-import type { FactionId } from '@ui/fleet-metadata';
+import type { FactionId } from '@game/factions';
 import {
   addOrSwapShipPreset,
   replaceBlueprintPart,
@@ -28,13 +28,13 @@ import {
   partGroups,
   type BlueprintShipType,
   type ShipPart,
-} from '@ui/ship-parts';
+} from '@game/ship-parts';
 import {
   matchShipPreset,
   presetKeysForType,
   SHIP_NAMES,
   SHIP_QUANTITY_LIMITS,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 import type { SelectorElement } from '../selector';
 import { preloadImages } from '@ui/preload-images';
 

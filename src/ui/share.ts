@@ -4,19 +4,20 @@ import {
   matchShipPreset,
   SHIP_NAMES,
   SHIP_QUANTITY_LIMITS,
-} from '@ui/ship-presets';
-import { ANCIENTS, MAX_FLEETS, type FactionId } from '@ui/fleet-metadata';
+} from '@game/ship-presets';
+import { ANCIENTS, type FactionId } from '@game/factions';
+import { MAX_FLEETS } from '@ui/fleet-metadata';
 import {
   isNpcComposition,
   reconcileFactionStructure,
   sanitizeFleetComposition,
-} from '@ui/fleet-rules';
+} from '@game/fleet-rules';
 import {
   calculateBlueprint,
   createStartingBlueprint,
   isBlueprintShipType,
   normalizeShipBlueprint,
-} from '@ui/ship-parts';
+} from '@game/ship-parts';
 import {
   decodeBattleCode,
   encodeBattleCode,

@@ -16,12 +16,12 @@ import {
   formatChatReport,
 } from './share';
 import { battleLink, simulationResults } from './test-helpers';
-import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
+import { calculateBlueprint, createStartingBlueprint } from '@game/ship-parts';
 import {
   getStartingShipConfig,
   matchShipPreset,
   SHIP_QUANTITY_LIMITS,
-} from './ship-presets';
+} from '@game/ship-presets';
 
 function fleet(overrides: Partial<FleetState> = {}): FleetState {
   return {

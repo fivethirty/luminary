@@ -8,6 +8,12 @@
 - Before finishing, run `bun run lint:fix`, `bun run format`, then `bun run check`.
 - Do not commit benchmark output.
 
+## Layers
+
+- `src/engine` works out the odds, `src/game` holds what Eclipse allows (parts, ships, factions,
+  limits, costs), and `src/ui` with `app.ts` draws the page. Imports only go down that list from the
+  page: UI uses game and engine, game uses engine, engine uses neither. Lint enforces this.
+
 ## Contracts
 
 - Combat rules that both engines need go in `battle-rules.ts`, not in either engine.
