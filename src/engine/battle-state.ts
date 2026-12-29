@@ -48,21 +48,13 @@ export type Successor =
   | { terminal: Terminal; hpA: number[]; hpB: number[] }
   | { state: WorkingState };
 
-type FailReason = 'expand cap exceeded' | 'time budget exceeded';
-type ExpandFailure = { kind: 'fail'; reason: FailReason };
-const TIME_BUDGET_EXCEEDED: ExpandFailure = {
-  kind: 'fail',
-  reason: 'time budget exceeded',
-};
-const EXPAND_CAP_EXCEEDED: ExpandFailure = {
-  kind: 'fail',
-  reason: 'expand cap exceeded',
-};
+// Thrown when a solve runs out of time or hits a cap. The solver catches it in
+// one place and reports the reason; the caller then falls back.
+export class SolveAborted extends Error {}
 
 type Expansion =
   | { kind: 'terminal'; outcome: Terminal }
-  | { kind: 'move'; decisionRole: Role | null; edges: MoveEdge[] }
-  | ExpandFailure;
+  | { kind: 'move'; decisionRole: Role | null; edges: MoveEdge[] };
 
 // One dice outcome. For a heuristic slot `options` has length 1 (deterministic
 // assignment); for an optimal-mode player slot it holds the candidate
@@ -72,10 +64,15 @@ type MoveEdge = { prob: number; options: Successor[] };
 export type ExpandContext = {
   decisionRoles: readonly Role[];
   maxOutcomes: number;
-  // The solver owns the absolute deadline and passes a cheap predicate into
-  // expansion so one expensive state cannot monopolize the remaining budget.
-  deadlineExceeded?: () => boolean;
+  // Throws SolveAborted once time is up. Expansion calls it often so one
+  // expensive state cannot monopolize the remaining budget.
+  checkDeadline?: () => void;
 };
+
+// The enumerators ask whether to abort; a deadline throws past them instead.
+function abortCheck({ checkDeadline }: ExpandContext) {
+  return checkDeadline && (() => (checkDeadline(), false));
+}
 
 type AssignmentControl =
   | { kind: 'decision'; role: Role }
@@ -106,10 +103,6 @@ type CanonicalGroup = {
 // multisets and the memo can key on the canonical HP code; otherwise it keys
 // on the raw roster HP vector, which is always exact.
 type HeuristicMemoContext = { prefix: string; groupOrderFree: boolean };
-// Mixed-radix layout of one side's canonical (histogram-coded) or raw HP
-// vector. `radix` is the exclusive bound of the side code.
-type SideCodeLayout = { radix: number };
-
 // Everything the model knows about one side of a battle. The expansion paths
 // pick the shooter and the target once per call instead of choosing between
 // attacker and defender fields at every use.
@@ -125,7 +118,8 @@ class SideModel {
     readonly splitter: boolean,
     readonly damageType: DamageType,
     readonly canonicalGroups: CanonicalGroup[],
-    readonly canonicalLayout: SideCodeLayout,
+    // Exclusive bound of this side's canonical code.
+    readonly canonicalRadix: number,
     readonly rawWeights: number[],
     readonly rawRadix: number,
     // Whether the roster mixes shield values (DPS priorities read the
@@ -155,14 +149,6 @@ type TransitionTemplate = {
   decisionRole: Role | null;
   outcomes: TemplateOutcome[];
 };
-// One dice outcome after rift self-damage and target assignment.
-type ResolvedOutcome = {
-  kind: 'resolved';
-  shooterHp: number[] | null;
-  targets: number[][];
-};
-type AssignedTargets = { kind: 'targets'; targets: number[][] };
-
 const TERMINAL_OUTCOMES: readonly Terminal[] = [
   'AttackerWins',
   'DefenderWins',
@@ -250,8 +236,8 @@ export class BattleModel {
     );
     this.canonicalCodeFits =
       Math.max(1, this.schedule.length) *
-        this.attacker.canonicalLayout.radix *
-        this.defender.canonicalLayout.radix <=
+        this.attacker.canonicalRadix *
+        this.defender.canonicalRadix <=
       Number.MAX_SAFE_INTEGER;
     this.terminalCodeFits =
       TERMINAL_OUTCOMES.length *
@@ -326,7 +312,7 @@ export class BattleModel {
       // rule).
       BattleModel.rosterDamageType(templates, selectedDamageType),
       canonicalGroups,
-      BattleModel.canonicalLayout(canonicalGroups),
+      canonicalGroups.reduce((radix, group) => radix * group.radix, 1),
       rawWeights,
       BattleModel.rawRadix(templates, rawWeights),
       new Set(templates.map((ship) => ship.shields)).size > 1,
@@ -404,8 +390,7 @@ export class BattleModel {
     );
     return (
       state.slot +
-      this.schedule.length *
-        (sideA + this.attacker.canonicalLayout.radix * sideD)
+      this.schedule.length * (sideA + this.attacker.canonicalRadix * sideD)
     );
   }
 
@@ -414,8 +399,8 @@ export class BattleModel {
     if (!this.canonicalCodeFits) return this.internedKeys[code];
     const slot = code % this.schedule.length;
     let rest = (code - slot) / this.schedule.length;
-    const sideA = rest % this.attacker.canonicalLayout.radix;
-    rest = (rest - sideA) / this.attacker.canonicalLayout.radix;
+    const sideA = rest % this.attacker.canonicalRadix;
+    rest = (rest - sideA) / this.attacker.canonicalRadix;
     const side = (groups: CanonicalGroup[], sideCode: number): string => {
       const parts: string[] = [];
       let remaining = sideCode;
@@ -472,12 +457,6 @@ export class BattleModel {
       scale *= radix;
     }
     return code;
-  }
-
-  private static canonicalLayout(groups: CanonicalGroup[]): SideCodeLayout {
-    let radix = 1;
-    for (const group of groups) radix *= group.radix;
-    return { radix };
   }
 
   private static rawWeights(templates: Ship[]): number[] {
@@ -845,12 +824,10 @@ export class BattleModel {
   /**
    * Expands one state into its dice/assignment structure. Successor states are
    * already advanced (slot moved, heal + stalemate applied) and terminals
-   * detected. Returns { kind: 'fail' } if a cap or shared deadline is exceeded.
+   * detected. Throws SolveAborted if a cap or the shared deadline is exceeded.
    */
   expand(state: WorkingState, ctx: ExpandContext): Expansion {
-    if (ctx.deadlineExceeded?.()) {
-      return { kind: 'fail', reason: 'time budget exceeded' };
-    }
+    ctx.checkDeadline?.();
     if (!this.anyAlive(state.hpA)) {
       return {
         kind: 'terminal',
@@ -872,15 +849,11 @@ export class BattleModel {
     if (cached) {
       return this.composeMove(cached, shooter, shooterHp, state.slot);
     }
-    const computed = this.computeTransition(state, ctx);
-    if (computed.kind === 'fail') return computed;
+    const { template, reusable } = this.computeTransition(state, ctx);
     if (key !== null && cached === undefined) {
-      this.transitionMemo.set(
-        key,
-        computed.templateUsable ? computed.template : null
-      );
+      this.transitionMemo.set(key, reusable ? template : null);
     }
-    return this.composeMove(computed.template, shooter, shooterHp, state.slot);
+    return this.composeMove(template, shooter, shooterHp, state.slot);
   }
 
   // The factor of a joint state that expansion depends on: the slot and
@@ -967,9 +940,7 @@ export class BattleModel {
   private computeTransition(
     state: WorkingState,
     ctx: ExpandContext
-  ):
-    | { kind: 'move'; template: TransitionTemplate; templateUsable: boolean }
-    | ExpandFailure {
+  ): { template: TransitionTemplate; reusable: boolean } {
     const slot = this.schedule[state.slot];
     const shooter = this.side(slot.role);
     const target = shooter.opponent;
@@ -980,30 +951,28 @@ export class BattleModel {
     // No living shooters in this activation: one deterministic outcome.
     if (livingShooterIdx.length === 0) {
       return {
-        kind: 'move',
         template: {
           decisionRole: null,
           outcomes: [{ prob: 1, shooterHp: null, targets: [targetHp] }],
         },
-        templateUsable: true,
+        reusable: true,
       };
     }
 
-    const dice = this.slotOutcomes(
+    const outcomes = this.slotOutcomes(
       state.slot,
       shooter,
       livingShooterIdx,
       targetHp,
       ctx
     );
-    if (dice.kind === 'fail') return dice;
 
     const assignmentControl = this.assignmentControl(
       slot,
       shooter.damageType,
       ctx
     );
-    const templateUsable = this.templateReusable(
+    const reusable = this.templateReusable(
       state.slot,
       shooter,
       shooterHp,
@@ -1015,12 +984,9 @@ export class BattleModel {
       target: target.scratch,
       shooterDirty: true,
     };
-    const outcomes = dice.outcomes;
-    const templateOutcomes: TemplateOutcome[] = new Array(outcomes.length);
-    for (let k = 0; k < outcomes.length; k++) {
-      if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
-      const outcome = outcomes[k];
-      const resolved = this.resolveOutcome(
+    const templateOutcomes = outcomes.map((outcome) => {
+      ctx.checkDeadline?.();
+      return this.resolveOutcome(
         state,
         slot,
         outcome,
@@ -1029,22 +995,15 @@ export class BattleModel {
         ctx,
         scratch
       );
-      if (resolved.kind === 'fail') return resolved;
-      templateOutcomes[k] = {
-        prob: outcome.prob,
-        shooterHp: resolved.shooterHp,
-        targets: resolved.targets,
-      };
-    }
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+    });
+    ctx.checkDeadline?.();
     return {
-      kind: 'move',
       template: {
         decisionRole:
           assignmentControl.kind === 'decision' ? assignmentControl.role : null,
         outcomes: templateOutcomes,
       },
-      templateUsable,
+      reusable,
     };
   }
 
@@ -1088,7 +1047,7 @@ export class BattleModel {
     livingShooterIdx: number[],
     targetHp: number[],
     ctx: ExpandContext
-  ): { kind: 'dice'; outcomes: SlotOutcome[] } | ExpandFailure {
+  ): SlotOutcome[] {
     const slot = this.schedule[slotIndex];
     const shooterShips = livingShooterIdx.map((i) => shooter.templates[i]);
     const ordinaryDamageCeiling =
@@ -1115,33 +1074,21 @@ export class BattleModel {
 
     let outcomes = this.slotOutcomeCache.get(outcomeKey);
     if (outcomes === undefined) {
-      // The enumerator reports an abort as a null result, the same as a
-      // blown cap, so remember which one happened.
-      let diceDeadlineExceeded = false;
       const enumerated = enumerateSlotOutcomes(
         shooterShips,
         slot.missile,
         enemyShields,
         slot.missile ? false : shooter.splitter,
         ctx.maxOutcomes,
-        ctx.deadlineExceeded
-          ? () => {
-              diceDeadlineExceeded = ctx.deadlineExceeded!();
-              return diceDeadlineExceeded;
-            }
-          : undefined,
+        abortCheck(ctx),
         ordinaryDamageCeiling
       );
-      if (enumerated === null) {
-        return diceDeadlineExceeded
-          ? TIME_BUDGET_EXCEEDED
-          : EXPAND_CAP_EXCEEDED;
-      }
+      if (enumerated === null) throw new SolveAborted('expand cap exceeded');
       this.slotOutcomeCache.set(outcomeKey, enumerated);
       outcomes = enumerated;
     }
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
-    return { kind: 'dice', outcomes };
+    ctx.checkDeadline?.();
+    return outcomes;
   }
 
   // Whether other joint states sharing this transition key may reuse the
@@ -1211,8 +1158,8 @@ export class BattleModel {
     assignmentControl: AssignmentControl,
     ctx: ExpandContext,
     scratch: OutcomeScratch
-  ): ResolvedOutcome | ExpandFailure {
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+  ): TemplateOutcome {
+    ctx.checkDeadline?.();
     const shooterHp = shooter.hp(state);
     const targetHp = shooter.opponent.hp(state);
     // The shooter scratch fleet holds this state's HP for every outcome of one
@@ -1227,19 +1174,23 @@ export class BattleModel {
       );
       scratch.shooterDirty = false;
     }
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+    ctx.checkDeadline?.();
 
     const newShooterHp = slot.missile
       ? null
       : this.applyRiftSelfDamage(outcome.selfDamage, scratch);
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+    ctx.checkDeadline?.();
 
     if (outcome.shots.length === 0 || !this.anyAlive(targetHp)) {
       // No target damage this outcome.
-      return { kind: 'resolved', shooterHp: newShooterHp, targets: [targetHp] };
+      return {
+        prob: outcome.prob,
+        shooterHp: newShooterHp,
+        targets: [targetHp],
+      };
     }
 
-    const assigned =
+    const targets =
       assignmentControl.kind === 'decision'
         ? this.decisionTargets(
             outcome.shots,
@@ -1257,12 +1208,7 @@ export class BattleModel {
             ctx,
             scratch
           );
-    if (assigned.kind === 'fail') return assigned;
-    return {
-      kind: 'resolved',
-      shooterHp: newShooterHp,
-      targets: assigned.targets,
-    };
+    return { prob: outcome.prob, shooterHp: newShooterHp, targets };
   }
 
   // Applies a cannon outcome's rift self-damage to the shooter's living rift
@@ -1297,32 +1243,19 @@ export class BattleModel {
     targetHp: number[],
     ctx: ExpandContext,
     scratch: OutcomeScratch
-  ): AssignedTargets | ExpandFailure {
+  ): number[][] {
     const targetMat = scratch.target;
     this.resetMaterializedFleet(targetMat, target.templates, targetHp);
     const targetLiving = targetMat.ships.filter((s) => s.isAlive());
-    let candidateDeadlineExceeded = false;
     const candidates = enumerateCandidates(shots, targetLiving, {
-      shouldAbort: ctx.deadlineExceeded
-        ? () => {
-            candidateDeadlineExceeded = ctx.deadlineExceeded!();
-            return candidateDeadlineExceeded;
-          }
-        : undefined,
+      shouldAbort: abortCheck(ctx),
     });
-    if (candidateDeadlineExceeded || ctx.deadlineExceeded?.()) {
-      return TIME_BUDGET_EXCEEDED;
-    }
-    if (candidates === null) return EXPAND_CAP_EXCEEDED;
-    if (candidates.length === 0) {
-      return {
-        kind: 'targets',
-        targets: [this.livingHpVector(targetMat.ships)],
-      };
-    }
+    ctx.checkDeadline?.();
+    if (candidates === null) throw new SolveAborted('expand cap exceeded');
+    if (candidates.length === 0) return [this.livingHpVector(targetMat.ships)];
     const targets: number[][] = [];
     for (const candidate of candidates) {
-      if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+      ctx.checkDeadline?.();
       const newTargetHp = targetMat.ships.map((s) => s.remainingHP());
       for (let i = 0; i < targetLiving.length; i++) {
         const dmg = Math.min(
@@ -1334,7 +1267,7 @@ export class BattleModel {
       }
       targets.push(newTargetHp);
     }
-    return { kind: 'targets', targets };
+    return targets;
   }
 
   // Heuristic assignment follows the fleet's selected deterministic policy.
@@ -1354,7 +1287,7 @@ export class BattleModel {
     damageType: HeuristicDamageType,
     ctx: ExpandContext,
     scratch: OutcomeScratch
-  ): AssignedTargets | ExpandFailure {
+  ): number[][] {
     const target = shooter.opponent;
     const groups = target.canonicalGroups;
     // The shooter scratch fleet already carries this outcome's self-damage.
@@ -1371,10 +1304,7 @@ export class BattleModel {
     const memoKey = `${context.prefix}${this.shotSignature(shots)}|${targetSignature}`;
     const cached = this.heuristicMemo.get(memoKey);
     if (cached !== undefined) {
-      return {
-        kind: 'targets',
-        targets: [this.applyGroupedHp(groups, targetHp, cached)],
-      };
+      return [this.applyGroupedHp(groups, targetHp, cached)];
     }
 
     const targetMat = scratch.target;
@@ -1387,13 +1317,13 @@ export class BattleModel {
       this.buildPhaseTail(slotIndex),
       shooterShield
     );
-    if (ctx.deadlineExceeded?.()) return TIME_BUDGET_EXCEEDED;
+    ctx.checkDeadline?.();
     const newTargetHp = this.livingHpVector(targetMat.ships);
     this.heuristicMemo.set(
       memoKey,
       this.encodeGroupedHp(groups, targetHp, newTargetHp)
     );
-    return { kind: 'targets', targets: [newTargetHp] };
+    return [newTargetHp];
   }
 
   // A player fleet in minimax mode decides every assignment, including those

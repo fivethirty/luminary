@@ -6,7 +6,7 @@ import type {
   DestroyedShipsCreditedToFleet,
   ShipCountByType,
 } from './combat-result';
-import { BattleModel, ExpandContext, Role } from './battle-state';
+import { BattleModel, ExpandContext, Role, SolveAborted } from './battle-state';
 import {
   DEFAULT_CAPS,
   SolverCaps,
@@ -301,21 +301,26 @@ function estimateExactOptimalOptions(
   const ctx: ExpandContext = {
     decisionRoles,
     maxOutcomes: EXACT_INTERACTIVE_CAPS.maxOutcomesPerSlot,
-    deadlineExceeded: () => ++probeCalls > OPTIMAL_EXACT_PROBE_LIMIT,
+    checkDeadline: () => {
+      if (++probeCalls > OPTIMAL_EXACT_PROBE_LIMIT) {
+        throw new SolveAborted('probe limit exceeded');
+      }
+    },
   };
 
   let options = 0;
-  for (let slot = 0; slot < model.schedule.length; slot++) {
-    const expansion = model.expand(
-      { hpA: initial.hpA, hpB: initial.hpB, slot },
-      ctx
-    );
-    if (expansion.kind === 'fail') return Number.MAX_SAFE_INTEGER;
-    if (expansion.kind !== 'move' || expansion.decisionRole === null) continue;
-    let slotOptions = 0;
-    for (const edge of expansion.edges) slotOptions += edge.options.length;
-    options += perSlot * slotOptions;
-    if (options >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
+  try {
+    for (let slot = 0; slot < model.schedule.length; slot++) {
+      const expansion = model.expand({ ...initial, slot }, ctx);
+      if (expansion.kind !== 'move' || !expansion.decisionRole) continue;
+      let slotOptions = 0;
+      for (const edge of expansion.edges) slotOptions += edge.options.length;
+      options += perSlot * slotOptions;
+      if (options >= Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
+    }
+  } catch (error) {
+    if (error instanceof SolveAborted) return Number.MAX_SAFE_INTEGER;
+    throw error;
   }
   return Math.round(options);
 }
