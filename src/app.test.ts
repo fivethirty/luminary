@@ -127,6 +127,31 @@ test(
 );
 
 test(
+  'lists a fleet that never wins',
+  async () => {
+    const unarmed: Partial<CodedFleet> = {
+      ships: [
+        {
+          preset: 'interceptor',
+          quantity: 1,
+          blueprint: { slots: [null, null, null, null], muonSource: false },
+        },
+      ],
+    };
+    await open(`/${battleLink(DEFENDER, unarmed, DEFENDER)}`);
+    await waitForOdds();
+    expect(await text('.odds-list')).toMatch(
+      /^Defender [\d.]+% Attacker 1 0\.0% Attacker 2 [\d.]+%$/
+    );
+    expect(await count('.odds-segment')).toBe(2);
+    expect(await text('.survivor-fleet-card:nth-child(2)')).toBe(
+      'Attacker 1 Interceptor –'
+    );
+  },
+  TIMEOUT
+);
+
+test(
   'works out the odds as ships are entered, and keeps the battle in the address',
   async () => {
     await open();
