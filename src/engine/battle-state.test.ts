@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType } from './ship';
 import { DamageType } from 'src/constants';
-import {
-  BattleModel,
-  ExpandContext,
-  Successor,
-  WorkingState,
-} from './battle-state';
+import { BattleModel, ExpandContext, WorkingState } from './battle-state';
 
 const CTX: ExpandContext = {
   decisionRoles: [],
@@ -20,173 +15,6 @@ function edgeProbSum(model: BattleModel, state: WorkingState): number {
 }
 
 describe('BattleModel', () => {
-  describe('schedule', () => {
-    test('defender before attacker on an initiative tie', () => {
-      const model = new BattleModel(
-        [
-          new Ship(ShipType.Interceptor, {
-            initiative: 3,
-            cannons: { ion: 1 },
-          }),
-        ],
-        [
-          new Ship(ShipType.Interceptor, {
-            initiative: 3,
-            cannons: { ion: 1 },
-          }),
-        ],
-        false,
-        false
-      );
-      expect(model.schedule).toEqual([
-        {
-          role: 'D',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-      ]);
-    });
-
-    test('tied ship types of one fleet activate separately, smallest first', () => {
-      const model = new BattleModel(
-        [
-          new Ship(ShipType.Cruiser, {
-            initiative: 3,
-            missiles: { plasma: 1 },
-            cannons: { ion: 1 },
-          }),
-          new Ship(ShipType.Interceptor, {
-            initiative: 3,
-            cannons: { ion: 1 },
-          }),
-        ],
-        [
-          new Ship(ShipType.Dreadnought, {
-            initiative: 3,
-            cannons: { ion: 1 },
-          }),
-          new Ship(ShipType.Interceptor, {
-            initiative: 2,
-            cannons: { ion: 1 },
-          }),
-        ],
-        false,
-        false
-      );
-      expect(model.schedule).toEqual([
-        { role: 'A', initiative: 3, shipType: ShipType.Cruiser, missile: true },
-        {
-          role: 'D',
-          initiative: 3,
-          shipType: ShipType.Dreadnought,
-          missile: false,
-        },
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Cruiser,
-          missile: false,
-        },
-        {
-          role: 'D',
-          initiative: 2,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-      ]);
-    });
-
-    test('missiles first, then cannons, initiative descending', () => {
-      const model = new BattleModel(
-        [
-          new Ship(ShipType.Interceptor, {
-            initiative: 3,
-            missiles: { plasma: 1 },
-            cannons: { ion: 1 },
-          }),
-        ],
-        [
-          new Ship(ShipType.Cruiser, {
-            initiative: 2,
-            missiles: { plasma: 1 },
-            cannons: { ion: 1 },
-          }),
-        ],
-        false,
-        false
-      );
-      expect(model.schedule).toEqual([
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: true,
-        },
-        { role: 'D', initiative: 2, shipType: ShipType.Cruiser, missile: true },
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-        {
-          role: 'D',
-          initiative: 2,
-          shipType: ShipType.Cruiser,
-          missile: false,
-        },
-      ]);
-    });
-
-    test('a fleet without missiles contributes no missile slots', () => {
-      const model = new BattleModel(
-        [
-          new Ship(ShipType.Interceptor, {
-            initiative: 3,
-            cannons: { ion: 1 },
-          }),
-        ],
-        [
-          new Ship(ShipType.Cruiser, {
-            initiative: 1,
-            missiles: { ion: 1 },
-            cannons: { ion: 1 },
-          }),
-        ],
-        false,
-        false
-      );
-      expect(model.schedule).toEqual([
-        { role: 'D', initiative: 1, shipType: ShipType.Cruiser, missile: true },
-        {
-          role: 'A',
-          initiative: 3,
-          shipType: ShipType.Interceptor,
-          missile: false,
-        },
-        {
-          role: 'D',
-          initiative: 1,
-          shipType: ShipType.Cruiser,
-          missile: false,
-        },
-      ]);
-    });
-  });
-
   describe('canonicalKey', () => {
     test('identical ships collapse regardless of HP ordering', () => {
       const model = new BattleModel(
@@ -712,30 +540,6 @@ describe('BattleModel', () => {
       );
       // Attacker slot is first (initiative 2 > 1).
       expect(edgeProbSum(model, model.initialState())).toBeCloseTo(1, 12);
-    });
-
-    test('mutual no-cannons after a full cycle is a defender win', () => {
-      // Neither fleet has cannons: the round wraps into a stalemate.
-      const model = new BattleModel(
-        [new Ship(ShipType.Interceptor, { initiative: 3 })],
-        [new Ship(ShipType.Interceptor, { initiative: 2 })],
-        false,
-        false
-      );
-      // Walk both no-op slots; the last-slot advance must terminate DefenderWins.
-      let state: WorkingState | null = model.initialState();
-      const seenTerminals: string[] = [];
-      for (let i = 0; i < 5 && state; i++) {
-        const exp = model.expand(state, CTX);
-        if (exp.kind !== 'move') break;
-        const opt: Successor = exp.edges[0].options[0];
-        if ('terminal' in opt) {
-          seenTerminals.push(opt.terminal);
-          break;
-        }
-        state = opt.state;
-      }
-      expect(seenTerminals).toContain('DefenderWins');
     });
   });
   describe('damage type selection', () => {

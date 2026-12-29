@@ -1,4 +1,5 @@
-import { DICE_VALUES, HIT_AFTER_MODIFIERS } from 'src/constants';
+import { DICE_VALUES } from 'src/constants';
+import { riftDamage, rollHits } from './battle-rules';
 import { Ship, Shot, WeaponDamage, WeaponType } from './ship';
 
 // One joint outcome of every die fired in a slot: the exact multiset of Shots
@@ -9,17 +10,6 @@ export type SlotOutcome = {
   shots: Shot[];
   selfDamage: number;
 };
-
-// Whether a die roll hits a ship of the given shields, mirroring Ship.shotHits.
-function rollHitsShield(
-  roll: number,
-  computers: number,
-  shields: number
-): boolean {
-  if (roll === DICE_VALUES.MISS) return false; // natural 1 always misses
-  if (roll === DICE_VALUES.HIT) return true; // natural 6 always hits
-  return roll + computers - shields >= HIT_AFTER_MODIFIERS;
-}
 
 // One equivalence class of a single die: the rolls that share a hit-set (or
 // self/target behaviour for rift) collapse into one weighted outcome.
@@ -58,7 +48,7 @@ function weaponDieClasses(
   const bySignature = new Map<string, number[]>();
   for (let roll = 1; roll <= DICE_VALUES.NUM_SIDES; roll++) {
     const signature = shieldSet
-      .map((s) => (rollHitsShield(roll, computers, s) ? '1' : '0'))
+      .map((s) => (rollHits(roll, computers, s) ? '1' : '0'))
       .join('');
     const rolls = bySignature.get(signature);
     if (rolls) {
@@ -88,28 +78,24 @@ function weaponDieClasses(
   return classes;
 }
 
-// The five fixed classes of a rift die (independent of shields/computers).
-// Target damage lands as a guaranteed-hit shot (roll 6); self damage is counted.
+// Target damage lands as a guaranteed-hit shot; self damage is counted.
 function riftDieClasses(): DieClass[] {
-  return [
-    { prob: 2 / 6, shots: [], selfDamage: 0 }, // rolls 2,3: nothing
-    { prob: 1 / 6, shots: [], selfDamage: 1 }, // roll 1: self only
-    {
-      prob: 1 / 6,
-      shots: [{ roll: 6, computers: 0, damage: 1 }],
-      selfDamage: 0,
-    }, // roll 4
-    {
-      prob: 1 / 6,
-      shots: [{ roll: 6, computers: 0, damage: 2 }],
-      selfDamage: 0,
-    }, // roll 5
-    {
-      prob: 1 / 6,
-      shots: [{ roll: 6, computers: 0, damage: 3 }],
-      selfDamage: 1,
-    }, // roll 6
-  ];
+  const classes: DieClass[] = [];
+  const prob = 1 / DICE_VALUES.NUM_SIDES;
+  let missProb = 0;
+  for (let roll = 1; roll <= DICE_VALUES.NUM_SIDES; roll++) {
+    const { selfDamage, targetDamage } = riftDamage(roll);
+    if (selfDamage === 0 && targetDamage === 0) {
+      missProb += prob;
+      continue;
+    }
+    const shots: Shot[] =
+      targetDamage > 0
+        ? [{ roll: DICE_VALUES.HIT, computers: 0, damage: targetDamage }]
+        : [];
+    classes.push({ prob, shots, selfDamage });
+  }
+  return [{ prob: missProb, shots: [], selfDamage: 0 }, ...classes];
 }
 
 // Multiset outcomes of `count` identical dice with the given classes: every

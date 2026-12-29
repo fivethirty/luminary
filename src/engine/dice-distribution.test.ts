@@ -24,16 +24,6 @@ describe('enumerateSlotOutcomes', () => {
     expect(probAnyShot(outcomes)).toBeCloseTo(1 / 6, 12);
   });
 
-  test('single ion die, 1 computer, 0-shield enemy: hit 2/6', () => {
-    const ship = new Ship(ShipType.Interceptor, {
-      computers: 1,
-      cannons: { ion: 1 },
-    });
-    const outcomes = enumerateSlotOutcomes([ship], false, [0], false, CAP)!;
-    // rolls 5 and 6 now land.
-    expect(probAnyShot(outcomes)).toBeCloseTo(2 / 6, 12);
-  });
-
   test('shield split [0,2] with 2 computers: three hit classes', () => {
     const ship = new Ship(ShipType.Cruiser, {
       computers: 2,

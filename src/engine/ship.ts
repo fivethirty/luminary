@@ -1,4 +1,4 @@
-import { DICE_VALUES, HIT_AFTER_MODIFIERS } from 'src/constants';
+import { healedHp, riftDamage, rollHits } from './battle-rules';
 
 type ValueOf<T> = T[keyof T];
 
@@ -34,46 +34,6 @@ const npcTypes: ShipType[] = [
 // always use the NPC damage planner, so their targeting is not player-selectable.
 export function isPlayerShipType(type: ShipType): boolean {
   return !npcTypes.includes(type);
-}
-
-// Each ship type attacks on its own activation: "In Initiative order, each Ship
-// type may make an Attack ... All dice of all colors for each Ship type are
-// rolled simultaneously" (RB p.19). Ties between one owner's types are the
-// owner's choice ("you choose the order of Attack for your Ships that are tied
-// for Initiative", RB p.18); both engines fix that order to the one the
-// rulebook's combat example uses, smallest hull first (the reverse of the NPC
-// "largest to smallest" size order).
-const TIED_INITIATIVE_ACTIVATION_ORDER: readonly ShipType[] = [
-  ShipType.Interceptor,
-  ShipType.Starbase,
-  ShipType.Cruiser,
-  ShipType.Orbital,
-  ShipType.Dreadnought,
-  ShipType.Ancient,
-  ShipType.Guardian,
-  ShipType.GCDS,
-];
-
-export type ShipActivation = { initiative: number; shipType: ShipType };
-
-// The distinct (initiative, ship type) activations of a roster, initiative
-// descending and tied types in TIED_INITIATIVE_ACTIVATION_ORDER. The mutable
-// battle and the exact schedule both derive their phases from this list.
-export function shipActivations(ships: readonly Ship[]): ShipActivation[] {
-  const seen = new Set<string>();
-  const activations: ShipActivation[] = [];
-  for (const ship of ships) {
-    const key = `${ship.initiative}:${ship.type}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    activations.push({ initiative: ship.initiative, shipType: ship.type });
-  }
-  return activations.sort(
-    (a, b) =>
-      b.initiative - a.initiative ||
-      TIED_INITIATIVE_ACTIVATION_ORDER.indexOf(a.shipType) -
-        TIED_INITIATIVE_ACTIVATION_ORDER.indexOf(b.shipType)
-  );
 }
 
 export const WeaponDamage: Record<WeaponType, number> = {
@@ -228,12 +188,7 @@ export class Ship {
 
       for (let i = 0; i < count; i++) {
         const roll = this.rollD6();
-        if (
-          roll !== DICE_VALUES.HIT &&
-          roll + this.computers - minShields < 6
-        ) {
-          continue;
-        }
+        if (!rollHits(roll, this.computers, minShields)) continue;
         const weaponDamage = WeaponDamage[type];
 
         if (type === WeaponType.Antimatter && antimatterSplitter) {
@@ -260,25 +215,14 @@ export class Ship {
     const shots: RiftShot[] = [];
 
     for (let i = 0; i < this.rift; i++) {
-      const roll = this.rollD6();
-      const selfDamage =
-        roll === 6 || roll === DICE_VALUES.RIFT_SELF_DAMAGE ? 1 : 0;
-      const targetDamage = Math.max(0, roll - 3);
-      if (selfDamage > 0 || targetDamage > 0) {
-        shots.push({ selfDamage, targetDamage });
-      }
+      const shot = riftDamage(this.rollD6());
+      if (shot.selfDamage > 0 || shot.targetDamage > 0) shots.push(shot);
     }
     return shots;
   }
 
   shotHits(shot: Shot): boolean {
-    if (shot.roll === DICE_VALUES.MISS) {
-      return false;
-    }
-    if (shot.roll === DICE_VALUES.HIT) {
-      return true;
-    }
-    return shot.roll + shot.computers - this.shields >= HIT_AFTER_MODIFIERS;
+    return rollHits(shot.roll, shot.computers, this.shields);
   }
 
   shotKills(shot: Shot): boolean {
@@ -307,7 +251,8 @@ export class Ship {
 
   applyHealing(): void {
     if (this.heal > 0 && this.isAlive()) {
-      this.damage = Math.max(0, this.damage - this.heal);
+      this.damage =
+        this.maxHP() - healedHp(this.remainingHP(), this.maxHP(), this.heal);
     }
   }
 

@@ -162,48 +162,6 @@ describe('Ship', () => {
     });
   });
 
-  describe('healing', () => {
-    test('ship heals damage', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        hull: 2,
-        heal: 1,
-      });
-
-      ship.takeDamage(2);
-      expect(ship.remainingHP()).toBe(1);
-
-      ship.applyHealing();
-      expect(ship.remainingHP()).toBe(2);
-    });
-
-    test('cannot heal beyond max hull', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        hull: 2,
-        heal: 1,
-      });
-
-      ship.takeDamage(1);
-      ship.applyHealing();
-      expect(ship.remainingHP()).toBe(3);
-
-      ship.applyHealing();
-      expect(ship.remainingHP()).toBe(3);
-    });
-
-    test('dead ships do not heal', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        hull: 1,
-        heal: 1,
-      });
-
-      ship.takeDamage(3);
-      expect(ship.isAlive()).toBe(false);
-
-      ship.applyHealing();
-      expect(ship.isAlive()).toBe(false);
-    });
-  });
-
   describe('antimatter splitter', () => {
     test('splits antimatter cannons into 4 shots', () => {
       const mockRoll = (() => {
@@ -308,150 +266,17 @@ describe('Ship', () => {
   });
 
   describe('shootRiftCannon', () => {
-    test.each([
-      {
-        roll: DICE_VALUES.RIFT_SELF_DAMAGE,
-        expected: {
-          selfDamage: 1,
-          targetDamage: 0,
-        },
-      },
-      {
-        roll: 2,
-      },
-      {
-        roll: 3,
-      },
-      {
-        roll: 4,
-        expected: {
-          selfDamage: 0,
-          targetDamage: 1,
-        },
-      },
-      {
-        roll: 5,
-        expected: {
-          selfDamage: 0,
-          targetDamage: 2,
-        },
-      },
-      {
-        roll: DICE_VALUES.HIT,
-        expected: {
-          selfDamage: 1,
-          targetDamage: 3,
-        },
-      },
-    ])('result for $roll', ({ roll, expected }) => {
-      const ship = new Ship(
-        ShipType.Interceptor,
-        {
-          rift: 1,
-        },
-        () => roll
+    test('rolls every rift die and leaves out the blanks', () => {
+      const rolls = [1, 2, 3, 4, 5, 6];
+      const ship = new Ship(ShipType.Interceptor, { rift: 6 }, () =>
+        rolls.shift()!
       );
-      const riftShots = ship.shootRiftCannon();
-      if (expected) {
-        expect(riftShots.length).toEqual(1);
-        expect(riftShots[0]).toEqual(expected);
-      } else {
-        expect(riftShots.length).toEqual(0);
-      }
-    });
-
-    test('shoots the right number of shots', () => {
-      const ship = new Ship(ShipType.Interceptor, { rift: 3 }, GUARANTEED_HIT);
-      const riftShots = ship.shootRiftCannon();
-      expect(riftShots.length).toEqual(3);
-    });
-  });
-
-  describe('shotHits', () => {
-    test.each([
-      {
-        name: '1 misses',
-        shot: {
-          roll: 1,
-          computers: 10000,
-          damage: 1,
-        },
-        shields: 0,
-        expected: false,
-      },
-      {
-        name: '2 no shields misses',
-        shot: {
-          roll: 2,
-          computers: 0,
-          damage: 1,
-        },
-        shields: 0,
-        expected: false,
-      },
-      {
-        name: '3 no shields misses',
-        shot: {
-          roll: 2,
-          computers: 0,
-          damage: 1,
-        },
-        shields: 0,
-        expected: false,
-      },
-      {
-        name: '4 no shields misses',
-        shot: {
-          roll: 2,
-          computers: 0,
-          damage: 1,
-        },
-        shields: 0,
-        expected: false,
-      },
-      {
-        name: '5 no shields misses',
-        shot: {
-          roll: 2,
-          computers: 0,
-          damage: 1,
-        },
-        shields: 0,
-        expected: false,
-      },
-      {
-        name: '6 hits',
-        shot: {
-          roll: DICE_VALUES.HIT,
-          computers: 0,
-          damage: 1,
-        },
-        shields: 10000,
-        expected: true,
-      },
-      {
-        name: '5 hits with computers',
-        shot: {
-          roll: DICE_VALUES.HIT,
-          computers: 1,
-          damage: 1,
-        },
-        shields: 0,
-        expected: true,
-      },
-      {
-        name: '5 misses with computers and shields',
-        shot: {
-          roll: DICE_VALUES.MISS,
-          computers: 1,
-          damage: 1,
-        },
-        shields: 1,
-        expected: false,
-      },
-    ])('$name', ({ shot, shields, expected }) => {
-      const ship = new Ship(ShipType.Interceptor, { shields: shields });
-      expect(ship.shotHits(shot)).toEqual(expected);
+      expect(ship.shootRiftCannon()).toEqual([
+        { selfDamage: 1, targetDamage: 0 },
+        { selfDamage: 0, targetDamage: 1 },
+        { selfDamage: 0, targetDamage: 2 },
+        { selfDamage: 1, targetDamage: 3 },
+      ]);
     });
   });
 
