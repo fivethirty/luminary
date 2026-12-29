@@ -91,6 +91,10 @@ calc-results {
   color: var(--color-text-primary);
 }
 
+.main-header nav a.active {
+  font-weight: var(--font-weight-bold);
+}
+
 h1 {
   font-size: var(--font-size-2xl);
   margin-top: 0;
