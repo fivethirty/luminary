@@ -63,7 +63,11 @@ describe('battleSchedule', () => {
   test('orders missiles, initiative, defender, then smallest hull', () => {
     const cannons = { ion: 1 };
     const attacker = [
-      new Ship(ShipType.Dreadnought, { initiative: 2, cannons }),
+      new Ship(ShipType.Dreadnought, {
+        initiative: 2,
+        cannons,
+        missiles: { ion: 1 },
+      }),
       new Ship(ShipType.Interceptor, { initiative: 2, cannons }),
       new Ship(ShipType.Interceptor, { initiative: 2, cannons }),
     ];
@@ -78,6 +82,7 @@ describe('battleSchedule', () => {
           `${slot.role}${slot.initiative} ${slot.shipType}${slot.missile ? ' missiles' : ''}`
       )
     ).toEqual([
+      'A2 Dreadnought missiles',
       'D1 Starbase missiles',
       'D3 Cruiser',
       'D2 Cruiser',

@@ -13,93 +13,6 @@ import {
 
 describe('Battle', () => {
   describe('fight', () => {
-    test('defender cannons fire first', () => {
-      const attacker = ship(
-        {
-          initiative: 3,
-          cannons: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const defender = ship(
-        {
-          initiative: 3,
-          cannons: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const battle = new Battle(
-        new Fleet('Attacker', [attacker]),
-        new Fleet('Defender', [defender])
-      );
-
-      const result = battle.fight();
-      expect(result.outcome).toBe(BattleOutcome.Defender);
-      expect(result.victors).toEqual([defender]);
-    });
-
-    test('defender missiles fire first', () => {
-      const attacker = ship(
-        {
-          initiative: 3,
-          missiles: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const defender = ship(
-        {
-          initiative: 3,
-          missiles: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const battle = new Battle(
-        new Fleet('Attacker', [attacker]),
-        new Fleet('Defender', [defender])
-      );
-
-      const result = battle.fight();
-      expect(result.outcome).toBe(BattleOutcome.Defender);
-      expect(result.victors).toEqual([defender]);
-    });
-
-    test('missles fire before cannons', () => {
-      const attacker = ship(
-        {
-          initiative: 3,
-          missiles: { ion: 2 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const defender = ship(
-        {
-          initiative: 3,
-          cannons: { antimatter: 4 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const battle = new Battle(
-        new Fleet('Attacker', [attacker]),
-        new Fleet('Defender', [defender])
-      );
-
-      const result = battle.fight();
-      expect(result.outcome).toBe(BattleOutcome.Attacker);
-      expect(result.victors).toEqual([attacker]);
-    });
-
     test('tied ship types of one fleet attack on separate activations', () => {
       const attacker = new Fleet('Attacker', [
         ship(
@@ -227,36 +140,6 @@ describe('Battle', () => {
         expect(opponent.isAlive()).toBe(false);
       }
     );
-
-    test('higher initiative first first', () => {
-      const attacker = ship(
-        {
-          initiative: 2,
-          hull: 1,
-          cannons: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const defender = ship(
-        {
-          initiative: 3,
-          cannons: { plasma: 1 },
-        },
-        ShipType.Interceptor,
-        GUARANTEED_HIT
-      );
-
-      const battle = new Battle(
-        new Fleet('Attacker', [attacker]),
-        new Fleet('Defender', [defender])
-      );
-
-      const result = battle.fight();
-      expect(result.outcome).toBe(BattleOutcome.Defender);
-      expect(result.victors).toEqual([defender]);
-    });
 
     test('rift cannon can cause self-destruction', () => {
       const attacker = ship(
@@ -391,21 +274,6 @@ describe('Battle', () => {
       const result = battle.fight();
       expect(result.outcome).toBe(BattleOutcome.Attacker);
       expect(result.victors).toEqual([attacker]);
-    });
-
-    test('stalemate when no damage can be dealt', () => {
-      const attacker = ship({}, ShipType.Interceptor, GUARANTEED_HIT);
-
-      const defender = ship({}, ShipType.Interceptor, GUARANTEED_HIT);
-
-      const battle = new Battle(
-        new Fleet('Attacker', [attacker]),
-        new Fleet('Defender', [defender])
-      );
-
-      const result = battle.fight();
-      expect(result.outcome).toBe(BattleOutcome.Defender);
-      expect(result.victors).toEqual([defender]);
     });
 
     test('defender wins stalemate after missiles', () => {
