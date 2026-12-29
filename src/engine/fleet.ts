@@ -82,7 +82,7 @@ export class Fleet {
   }
 
   isAlive(): boolean {
-    return this.getLivingShips().length > 0;
+    return this.ships.some((ship) => ship.isAlive());
   }
 
   getLivingShips(): Ship[] {

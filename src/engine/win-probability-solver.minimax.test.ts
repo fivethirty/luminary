@@ -61,8 +61,9 @@ describe('WinProbabilitySolver (minimax mode)', () => {
     expect(stats.attackerDecisionStates).toBeGreaterThan(0);
     expect(stats.defenderDecisionStates).toBeGreaterThan(0);
 
-    const initialKey = optimalAttackerSolver.canonicalKey(model.initialState());
-    const decision = optimalAttackerSolver.explainDecision(initialKey);
+    const decision = optimalAttackerSolver.explainDecision(
+      model.initialState()
+    );
     expect(decision?.role).toBe('A');
     expect(decision?.outcomes.length).toBeGreaterThan(0);
     expect(

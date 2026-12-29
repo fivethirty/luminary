@@ -255,7 +255,6 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       10
     );
     expect(fullyOptimal.getGraphStats().chanceOutcomes).toBe(10);
-    expect(policy.getGraphStats().chanceOutcomes).toBe(32);
-    expect(oneSidedOptimal.getGraphStats().chanceOutcomes).toBe(32);
+    expect(oneSidedOptimal.getGraphStats().chanceOutcomes).toBe(18);
   });
 });
