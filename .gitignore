@@ -5,3 +5,7 @@ dist/
 # Cloudflare Workers
 .wrangler/
 .dev.vars
+
+# Personal editor and AI tool settings
+.vscode/
+.codex/
