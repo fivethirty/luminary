@@ -49,12 +49,11 @@ export function battleLink(...fleets: Partial<CodedFleet>[]): string {
     fleets.map((fleet) => ({
       factionId: '',
       antimatterSplitter: false,
-      plannerType: 'optimal',
       ships: [],
       ...fleet,
     }))
   );
-  return `#5${code}`;
+  return `#6${code}`;
 }
 
 export function fieldedShips(fleetIndex: number) {

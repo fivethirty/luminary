@@ -8,7 +8,6 @@ import {
   getStartingShipConfig,
   type ShipDropdownOption,
 } from '@game/ship-presets';
-import type { PlannerType } from '@ui/state';
 
 // Published links depend on everything below. Only add to the end of the
 // tables. Changing a field, or the parts a ship starts with, needs a new
@@ -49,8 +48,6 @@ export const CODE_FACTIONS: readonly CodedFaction[] = [
   ANCIENTS,
 ];
 
-const CODE_PLANNERS: readonly PlannerType[] = ['optimal', 'dps', 'npc'];
-
 // Index 0 is an empty slot. Muon Source is a flag on the ship, not a slot part.
 export const CODE_PARTS: readonly (string | null)[] = [
   null,
@@ -68,7 +65,6 @@ export const CODE_PARTS: readonly (string | null)[] = [
 const BITS = {
   fleetCount: 4,
   faction: 5,
-  planner: 3,
   shipCount: 4,
   preset: 5,
   quantity: 4,
@@ -87,7 +83,6 @@ type CodedFaction = FactionId | typeof ANCIENTS;
 export interface CodedFleet {
   factionId: CodedFaction;
   antimatterSplitter: boolean;
-  plannerType: PlannerType;
   ships: CodedShip[];
 }
 
@@ -165,7 +160,6 @@ export function encodeBattleCode(fleets: readonly CodedFleet[]): string {
   for (const fleet of fleets) {
     out.write(CODE_FACTIONS.indexOf(fleet.factionId), BITS.faction);
     out.flag(fleet.antimatterSplitter);
-    out.write(CODE_PLANNERS.indexOf(fleet.plannerType), BITS.planner);
     out.write(fleet.ships.length, BITS.shipCount);
     for (const ship of fleet.ships) {
       out.write(CODE_PRESETS.indexOf(ship.preset), BITS.preset);
@@ -193,7 +187,6 @@ export function decodeBattleCode(code: string): CodedFleet[] | null {
       (): CodedFleet => {
         const factionId = input.entry(CODE_FACTIONS, BITS.faction);
         const antimatterSplitter = input.flag();
-        const plannerType = input.entry(CODE_PLANNERS, BITS.planner);
         const ships = Array.from(
           { length: input.read(BITS.shipCount) },
           (): CodedShip => {
@@ -208,7 +201,7 @@ export function decodeBattleCode(code: string): CodedFleet[] | null {
             return { preset, quantity, blueprint: { slots, muonSource } };
           }
         );
-        return { factionId, antimatterSplitter, plannerType, ships };
+        return { factionId, antimatterSplitter, ships };
       }
     );
     input.finish();

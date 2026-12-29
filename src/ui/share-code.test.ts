@@ -23,13 +23,11 @@ const BATTLE: CodedFleet[] = [
   {
     factionId: '',
     antimatterSplitter: false,
-    plannerType: 'optimal',
     ships: [{ preset: 'guardian-wa', quantity: 1 }],
   },
   {
     factionId: 'orion',
     antimatterSplitter: true,
-    plannerType: 'dps',
     ships: [
       {
         preset: 'cruiser',
@@ -48,7 +46,7 @@ const BATTLE: CodedFleet[] = [
   },
 ];
 // A published link. If this changes, existing links break: add a new version.
-const BATTLE_CODE = 'IACoDyQRo8AAcA';
+const BATTLE_CODE = 'IAVAeQRo8AAcA';
 
 describe('battle code', () => {
   test('keeps published codes stable', () => {

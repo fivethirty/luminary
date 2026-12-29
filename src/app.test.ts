@@ -107,7 +107,6 @@ const DEFENDER: Partial<CodedFleet> = {
 };
 const BATTLE = `/${battleLink(DEFENDER, {
   factionId: 'terran',
-  plannerType: 'dps',
   ships: [{ preset: 'cruiser', quantity: 2 }],
 })}`;
 

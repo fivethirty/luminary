@@ -48,15 +48,12 @@ export interface ShipTypeConfig {
 
 type DefenderSide = 'player' | 'npc';
 
-export type PlannerType = 'npc' | 'dps' | 'optimal';
-
 export interface FleetState {
   id: string;
   name: string;
   shipTypes: ShipTypeConfig[];
   factionId?: FactionId;
   antimatterSplitter: boolean;
-  plannerType: PlannerType;
 }
 
 const DEFAULT_SECTOR_POPULATION = 2;
@@ -87,7 +84,6 @@ const DEFAULT_FLEETS: FleetState[] = [
     shipTypes: [],
     factionId: '',
     antimatterSplitter: false,
-    plannerType: 'optimal',
   },
   {
     id: 'fleet-1',
@@ -95,7 +91,6 @@ const DEFAULT_FLEETS: FleetState[] = [
     shipTypes: [],
     factionId: '',
     antimatterSplitter: false,
-    plannerType: 'optimal',
   },
 ];
 
@@ -128,7 +123,6 @@ export function addFleet(): FleetState {
     shipTypes: [],
     factionId: '',
     antimatterSplitter: false,
-    plannerType: 'optimal',
   };
   nextFleetId++;
 
@@ -355,12 +349,6 @@ export function toggleAntimatterSplitter(fleetId: string) {
   // NPC fleets ignore this, but it is kept for switching back.
   if (isNpcFleet(fleet)) return;
   fleet.antimatterSplitter = !fleet.antimatterSplitter;
-  notifyFleetsChanged();
-}
-
-export function setFleetPlannerType(fleetId: string, plannerType: PlannerType) {
-  const fleet = getFleetById(fleetId);
-  fleet.plannerType = plannerType;
   notifyFleetsChanged();
 }
 
