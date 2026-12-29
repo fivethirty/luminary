@@ -8,7 +8,6 @@ export class Fleet {
   private readonly startsWithMissiles: boolean;
   private readonly startsWithMixedShields: boolean;
   private readonly minShields: number;
-  private readonly initiatives: Set<number>;
   private readonly binnedDamageAssignment = new BinnedDamageAssignmentHelper();
   // Antimatter Splitter is a player technology. NPC blueprints are fixed tiles
   // that never research, so an NPC fleet ignores the flag (as it ignores the
@@ -27,11 +26,6 @@ export class Fleet {
     const shields = new Set(this.ships.map((ship) => ship.shields));
     this.startsWithMixedShields = shields.size > 1;
     this.minShields = Math.min(...this.ships.map((ship) => ship.shields));
-    this.initiatives = new Set(this.ships.flatMap((ship) => ship.initiative));
-  }
-
-  getInitiatives(): Set<number> {
-    return this.initiatives;
   }
 
   // The weapon methods fire one activation: the living ships at an initiative,
