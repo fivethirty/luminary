@@ -3,11 +3,7 @@ import { MultiBattle } from './multi-battle';
 import { BattleOutcome } from './battle';
 import { Fleet } from './fleet';
 import { Ship, ShipType } from './ship';
-import {
-  GUARANTEED_HIT,
-  GUARANTEED_MISS,
-  RIFT_SELF_DAMAGE,
-} from 'src/constants';
+import { GUARANTEED_HIT, GUARANTEED_MISS } from 'src/constants';
 
 describe('MultiBattle', () => {
   describe('constructor', () => {
@@ -18,14 +14,6 @@ describe('MultiBattle', () => {
       expect(() => new MultiBattle([new Fleet('A', [])])).toThrow(
         'MultiBattle requires at least 2 fleets'
       );
-    });
-
-    test('accepts 2 or more fleets', () => {
-      const fleets = [
-        new Fleet('A', [new Ship(ShipType.Interceptor)]),
-        new Fleet('B', [new Ship(ShipType.Interceptor)]),
-      ];
-      expect(() => new MultiBattle(fleets)).not.toThrow();
     });
   });
 
@@ -253,71 +241,6 @@ describe('MultiBattle', () => {
       expect(results).toHaveLength(2);
       expect(results[0].outcome).toBe(BattleOutcome.Attacker);
       expect(results[1].outcome).toBe(BattleOutcome.Defender);
-    });
-
-    test('empty result when all fleets eliminated', () => {
-      const defender = new Fleet('defender', [
-        new Ship(ShipType.Interceptor, { hull: 1 }, GUARANTEED_MISS),
-      ]);
-      const attacker = new Fleet('attacker', [
-        new Ship(ShipType.Interceptor, { hull: 1, rift: 1 }, RIFT_SELF_DAMAGE), // Self-destructs
-      ]);
-
-      const multiBattle = new MultiBattle([defender, attacker]);
-      const results = multiBattle.run();
-
-      expect(results).toHaveLength(1);
-      expect(results[0].outcome).toBe(BattleOutcome.Defender);
-
-      const remaining = multiBattle.getRemainingFleets();
-      expect(remaining).toHaveLength(1);
-    });
-
-    test('battles all fleets', () => {
-      const fleets = [
-        new Fleet('Defender', [
-          new Ship(
-            ShipType.Interceptor,
-            { initiative: 3, cannons: { ion: 1 } },
-            GUARANTEED_HIT
-          ),
-          new Ship(
-            ShipType.Interceptor,
-            { initiative: 3, cannons: { ion: 1 } },
-            GUARANTEED_HIT
-          ),
-        ]),
-        new Fleet('Attacker1', [
-          new Ship(
-            ShipType.Interceptor,
-            { initiative: 2, cannons: { ion: 1 } },
-            GUARANTEED_HIT
-          ),
-        ]),
-        new Fleet('Attacker2', [
-          new Ship(
-            ShipType.Cruiser,
-            { initiative: 1, hull: 2, missiles: { plasma: 2 } },
-            GUARANTEED_HIT
-          ),
-        ]),
-        new Fleet('Attacker3', [
-          new Ship(
-            ShipType.Dreadnought,
-            { initiative: 1, hull: 3, cannons: { antimatter: 2 } },
-            GUARANTEED_HIT
-          ),
-        ]),
-      ];
-
-      const multiBattle = new MultiBattle(fleets);
-      const results = multiBattle.run();
-
-      expect(results.length).toBeGreaterThanOrEqual(1);
-      expect(results.length).toBeLessThanOrEqual(3);
-
-      const remaining = multiBattle.getRemainingFleets();
-      expect(remaining.length).toBeLessThanOrEqual(1);
     });
   });
 

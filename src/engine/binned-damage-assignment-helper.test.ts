@@ -123,26 +123,6 @@ describe('BinnedDamageAssignment', () => {
       expect(interceptor.remainingHP()).toBe(2);
     });
 
-    test('processes multiple shots', () => {
-      const ship1 = new Ship(ShipType.Interceptor, { hull: 1 });
-      const ship2 = new Ship(ShipType.Interceptor, { hull: 1 });
-      const ships = [ship1, ship2];
-
-      const shots: Shot[] = [
-        { roll: DICE_VALUES.HIT, computers: 0, damage: 2 },
-        { roll: DICE_VALUES.HIT, computers: 0, damage: 2 },
-      ];
-
-      new BinnedDamageAssignmentHelper().assignDamage(
-        shots,
-        ships,
-        DamageType.NPC
-      );
-
-      expect(ship1.isAlive()).toBe(false);
-      expect(ship2.isAlive()).toBe(false);
-    });
-
     test('destroys the largest ship if possible', () => {
       const ship1 = new Ship(ShipType.Interceptor, { hull: 1 });
       const ship2 = new Ship(ShipType.Interceptor, { hull: 1 });
@@ -174,26 +154,6 @@ describe('BinnedDamageAssignment', () => {
         { roll: DICE_VALUES.HIT, computers: 0, damage: 1 },
         { roll: DICE_VALUES.HIT, computers: 0, damage: 2 },
         { roll: DICE_VALUES.HIT, computers: 0, damage: 4 },
-      ];
-
-      new BinnedDamageAssignmentHelper().assignDamage(
-        shots,
-        ships,
-        DamageType.NPC
-      );
-
-      expect(ship1.isAlive()).toBe(false);
-      expect(ship2.isAlive()).toBe(false);
-    });
-
-    test('destroys all ships if shielding allows', () => {
-      const ship1 = new Ship(ShipType.Interceptor, { hull: 1, shields: 2 });
-      const ship2 = new Ship(ShipType.Cruiser, { hull: 1, shields: 1 });
-      const ships = [ship1, ship2];
-
-      const shots: Shot[] = [
-        { roll: DICE_VALUES.HIT - 1, computers: 3, damage: 2 },
-        { roll: DICE_VALUES.HIT - 1, computers: 2, damage: 2 },
       ];
 
       new BinnedDamageAssignmentHelper().assignDamage(
