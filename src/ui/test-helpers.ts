@@ -18,7 +18,7 @@ const DEFAULT_RESULTS: SimulationResults = {
     available: false,
     reason: 'no-outcomes',
   },
-  fallbackNote: null,
+  methodNote: 'Exact odds, using Optimal targeting.',
 };
 
 export function simulationResults(

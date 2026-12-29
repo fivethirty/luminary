@@ -207,23 +207,39 @@ async function simulate(requestVersion: number) {
   }
 }
 
-function fallbackNote(
+const TARGETING_NAMES: Record<DamageType, string> = {
+  [DamageType.OPTIMAL]: 'Optimal',
+  [DamageType.DPS]: 'Max DPS removal',
+  [DamageType.NPC]: 'NPC',
+};
+
+// Says how the odds were worked out, and what had to give if the battle was too
+// complex to solve the way its fleets asked.
+function methodNote(
   result: CombatRunResult,
   engineFleets: readonly Fleet[]
-): string | null {
-  const lostOptimal =
-    result.tier !== 'exact-optimal' &&
-    engineFleets.some((fleet) => fleet.getDamageType() === DamageType.OPTIMAL);
+): string {
+  const asked = engineFleets.map((fleet) => fleet.getDamageType());
+  const used = asked.map((type) =>
+    type === DamageType.OPTIMAL && result.tier !== 'exact-optimal'
+      ? DamageType.DPS
+      : type
+  );
+  const targeting = (Object.keys(TARGETING_NAMES) as DamageType[])
+    .filter((type) => used.includes(type))
+    .map((type) => TARGETING_NAMES[type])
+    .join(' and ');
 
   if (result.method === 'monte-carlo') {
     const count = result.iterations ?? 0;
     const battles = `${count.toLocaleString('en-US')} simulated ${count === 1 ? 'battle' : 'battles'}`;
-    const estimate = `Too complex to solve exactly. Estimated from ${battles}`;
-    return lostOptimal
-      ? `${estimate}, using Max DPS removal instead of Optimal.`
-      : `${estimate}.`;
+    const seconds = (result.timeTaken / 1000).toFixed(1);
+    return `Estimated from ${battles} in ${seconds} seconds, using ${targeting} targeting. Too complex to solve exactly.`;
   }
-  return lostOptimal ? 'Too complex for Optimal. Used Max DPS removal.' : null;
+  const note = `Exact odds, using ${targeting} targeting.`;
+  return asked.includes(DamageType.OPTIMAL) && result.tier !== 'exact-optimal'
+    ? `${note} Too complex for Optimal.`
+    : note;
 }
 
 function applySimulationResult(
@@ -265,7 +281,7 @@ function applySimulationResult(
       participatingFleets,
       survivorDistribution
     ),
-    fallbackNote: fallbackNote(result, engineFleets),
+    methodNote: methodNote(result, engineFleets),
   });
 }
 

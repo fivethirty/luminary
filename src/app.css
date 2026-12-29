@@ -178,6 +178,30 @@ h4 {
   color: var(--color-draw);
 }
 
+.results-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* Most battles finish at once, so only a slow one fades the old odds and says
+   why. The delay is the whole mechanism: a quick answer never shows it. */
+.results-progress {
+  visibility: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.results-section[aria-busy='true'] .results-progress {
+  visibility: visible;
+  transition: visibility 0s 500ms;
+}
+
+.results-section[aria-busy='true'] #results-container {
+  opacity: 0.5;
+  transition: opacity 150ms 500ms;
+}
+
 .results-status {
   margin: 0 0 var(--space-md);
   color: var(--color-danger);

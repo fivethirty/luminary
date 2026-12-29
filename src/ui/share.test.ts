@@ -494,10 +494,9 @@ describe('formatChatReport', () => {
     expect(lines[lines.length - 1]).toBe('```');
   });
 
-  test('says when the odds come from a fallback', () => {
-    const fallbackNote = 'Too complex for Optimal. Used Max DPS removal.';
-    expect(formatChatReport(battle(), { ...results, fallbackNote })).toContain(
-      `\n\n${fallbackNote}\n\`\`\``
+  test('ends with how the odds were worked out', () => {
+    expect(formatChatReport(battle(), results)).toContain(
+      `\n\n${results.methodNote}\n\`\`\``
     );
   });
 
