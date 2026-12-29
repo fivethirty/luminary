@@ -8,6 +8,8 @@ import {
   type Terminal,
 } from './battle-rules';
 
+// Rule changes here must also be made in the exact model, battle-state.ts.
+// Rules both can share belong in battle-rules.ts.
 const MAX_ROUNDS: number = 100;
 export const BattleOutcome = {
   Attacker: 'attacker',

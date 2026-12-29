@@ -7,5 +7,6 @@ dist/
 .dev.vars
 
 # Personal editor and AI tool settings
+AGENTS.md
 .vscode/
 .codex/

@@ -84,7 +84,8 @@ export function enumerateCandidates(
       // Key on the ship's resulting HP (overkill collapses to 0): two partial
       // assignments with the same (config, HP) multiset have identical
       // subtrees. Keying on applied damage alone conflates same-config ships
-      // that currently have different HP and drops legal candidates.
+      // that currently have different HP and drops legal candidates. Skipping
+      // choices because the ships are identical is wrong for the same reason.
       const resultingHp = Math.max(0, remainingHp[i] - assignments[i]);
       parts[i] = `${configKeys[i]}#${resultingHp}`;
     }
