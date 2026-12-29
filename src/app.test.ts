@@ -411,6 +411,35 @@ test(
 );
 
 test(
+  'only works out the odds again when the battle changes',
+  async () => {
+    await open(BATTLE);
+    await waitForOdds();
+    const odds = await text('.odds-segment');
+    await js(`void (() => {
+      window.runs = 0;
+      const { postMessage } = Worker.prototype;
+      Worker.prototype.postMessage = function (...args) {
+        window.runs++;
+        postMessage.apply(this, args);
+      };
+    })()`);
+
+    await view.click('#add-fleet-btn');
+    await waitForOdds();
+    await choose(`${fleet(3)} .faction-select`, 'orion');
+    await waitForOdds();
+    expect(await js('window.runs')).toBe(0);
+    expect(await text('.odds-segment')).toBe(odds);
+
+    await view.click(`${ship(3, 1)} .selector-inc`);
+    await waitForOdds();
+    expect(await js('window.runs')).toBe(1);
+  },
+  TIMEOUT
+);
+
+test(
   'fits a phone without scrolling sideways',
   async () => {
     await open(BATTLE);
