@@ -673,18 +673,6 @@ describe('BattleModel', () => {
       expect(lateMiss.options[0]).toEqual({
         state: { hpA: [1], hpB: [2, 0], slot: 0 },
       });
-
-      // A dice-less state resolves to the same stored successor.
-      expect(
-        model.resolvePassThrough({ hpA: [1], hpB: [2, 0], slot: 1 })
-      ).toEqual({
-        state: { hpA: [1], hpB: [2, 0], slot: 0 },
-      });
-      expect(
-        model.resolvePassThrough({ hpA: [1], hpB: [2, 1], slot: 2 })
-      ).toEqual({
-        state: { hpA: [1], hpB: [2, 1], slot: 2 },
-      });
     });
 
     test('a walk with no living cannons on either side ends in stalemate', () => {
@@ -694,13 +682,13 @@ describe('BattleModel', () => {
         false,
         false
       );
-      expect(model.resolvePassThrough({ hpA: [2], hpB: [2], slot: 0 })).toEqual(
-        {
-          terminal: 'DefenderWins',
-          hpA: [2],
-          hpB: [2],
-        }
-      );
+      const exp = model.expand({ hpA: [2], hpB: [2], slot: 0 }, CTX);
+      expect(exp.kind).toBe('move');
+      if (exp.kind !== 'move') return;
+      expect(exp.edges).toHaveLength(1);
+      expect(exp.edges[0].options).toEqual([
+        { terminal: 'DefenderWins', hpA: [2], hpB: [2] },
+      ]);
     });
 
     test('edges always sum to probability 1', () => {

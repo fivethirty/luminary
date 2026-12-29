@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { Ship, ShipType } from './ship';
 import { Fleet } from './fleet';
-import { DICE_VALUES, GUARANTEED_HIT, RIFT_MISS } from 'src/constants';
+import {
+  DamageType,
+  DICE_VALUES,
+  GUARANTEED_HIT,
+  RIFT_MISS,
+} from 'src/constants';
 
 describe('Fleet', () => {
   test('ignores the Antimatter Splitter for NPC fleets', () => {
@@ -456,5 +461,28 @@ describe('Fleet', () => {
       expect(shots.every((shot) => shot.roll === DICE_VALUES.HIT)).toBe(true);
       expect(shots.every((shot) => shot.damage === 1)).toBe(true);
     });
+  });
+
+  test('an optimal fleet uses DPS targeting in a simulated battle', () => {
+    const damageAfter = (damageType: DamageType) => {
+      const targets = [
+        new Ship(ShipType.Dreadnought, { hull: 1, initiative: 1 }),
+        new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 2 } }),
+      ];
+      const shooter = new Ship(ShipType.Cruiser);
+      new Fleet('Shooter', [shooter], false, damageType).assignDamage(
+        [{ roll: DICE_VALUES.HIT, computers: 0, damage: 2 }],
+        targets,
+        []
+      );
+      return targets.map((target) => target.remainingHP());
+    };
+
+    expect(damageAfter(DamageType.OPTIMAL)).toEqual(
+      damageAfter(DamageType.DPS)
+    );
+    expect(damageAfter(DamageType.OPTIMAL)).not.toEqual(
+      damageAfter(DamageType.NPC)
+    );
   });
 });

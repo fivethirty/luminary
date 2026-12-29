@@ -9,7 +9,6 @@ import {
 import { BinnedDamageAssignmentHelper } from './binned-damage-assignment-helper';
 import { DamageType } from 'src/constants';
 import { Phase } from './battle';
-import { BattleContext, OptimalDamagePlanner } from './optimal-damage-planner';
 
 export class Fleet {
   private readonly ships: Ship[];
@@ -19,9 +18,6 @@ export class Fleet {
   private readonly initiatives: Set<number>;
   private readonly activations: ShipActivation[];
   private readonly binnedDamageAssignment = new BinnedDamageAssignmentHelper();
-  // Built lazily the first time this fleet fights and reused across battles, so
-  // its solved value tables survive the many iterations of a CombatSimulator run.
-  private optimalPlanner: OptimalDamagePlanner | null = null;
   // Antimatter Splitter is a player technology. NPC blueprints are fixed tiles
   // that never research, so an NPC fleet ignores the flag (as it ignores the
   // planner choice in getDamageType).
@@ -41,30 +37,6 @@ export class Fleet {
     this.minShields = Math.min(...this.ships.map((ship) => ship.shields));
     this.initiatives = new Set(this.ships.flatMap((ship) => ship.initiative));
     this.activations = shipActivations(this.ships);
-  }
-
-  // Called by Battle at the start of every fight. When this fleet plans
-  // optimally, wire up its (persistent) planner with the current opponents and
-  // its role in the fight. No-op for every other planner type.
-  prepareForBattle(ctx: BattleContext): void {
-    if (this.getDamageType() !== DamageType.OPTIMAL) {
-      return;
-    }
-    if (!this.optimalPlanner) {
-      // The fallback is the same DPS policy assignDamage applies, including
-      // the shooter's minimum shield that weights the targets' threat.
-      this.optimalPlanner = new OptimalDamagePlanner((shots, ships, phases) =>
-        this.binnedDamageAssignment.assignDamage(
-          shots,
-          ships,
-          DamageType.DPS,
-          phases,
-          this.getMinShield()
-        )
-      );
-      this.binnedDamageAssignment.setOptimalPlanner(this.optimalPlanner);
-    }
-    this.optimalPlanner.setBattleContext(ctx, this);
   }
 
   getInitiatives(): Set<number> {
@@ -106,11 +78,13 @@ export class Fleet {
     );
   }
 
+  // Only the exact solver can plan optimally, because that needs the value of
+  // every reachable state. In a simulated battle an optimal fleet uses DPS.
   assignDamage(shots: Shot[], targetShips: Ship[], upcomingPhases: Phase[]) {
     return this.binnedDamageAssignment.assignDamage(
       shots,
       targetShips,
-      this.getDamageType(),
+      this.getDamageType() === DamageType.NPC ? DamageType.NPC : DamageType.DPS,
       upcomingPhases,
       this.getMinShield()
     );

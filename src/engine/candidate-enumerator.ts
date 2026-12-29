@@ -12,8 +12,7 @@ type EnumerationLimits = {
   maxCandidates?: number;
   maxNodes?: number;
   // Exact-combat callers use this to share the solver's wall-clock deadline
-  // with a potentially large assignment search. It is intentionally optional
-  // so live planner calls retain their existing node/candidate caps.
+  // with a potentially large assignment search.
   shouldAbort?: () => boolean;
 };
 

@@ -61,7 +61,7 @@ const EXACT_PIVOT_EPSILON = 1e-9;
 // are ties, broken toward the lowest option index. Value iteration leaves
 // residuals of about the convergence threshold, so a strict comparison would
 // let those residuals pick between equally optimal lines.
-export const DECISION_TIE_EPSILON = 1e-9;
+const DECISION_TIE_EPSILON = 1e-9;
 // Long loops check elapsed time in proportion to their cheap inner work. More
 // expensive state expansions have their own finer-grained abort callback.
 const DEADLINE_CHECK_INTERVAL = 256;
@@ -405,31 +405,6 @@ export class WinProbabilitySolver {
       states: this.nodeCount,
     };
     return this.terminalDistribution;
-  }
-
-  // Raw reach value for a state key (P reach AttackerWins for 'A', P reach
-  // AttackerWins∪Draw for 'D'). Undefined if the state was not reached.
-  // `key` is a canonicalKey() string; getStateValue() is the cheaper form.
-  getValue(key: string): number | undefined {
-    const idx = this.stringKeyToIndex().get(key);
-    if (idx === undefined) return undefined;
-    return this.values[idx];
-  }
-
-  // Raw reach value of a working state. Used by the planner: argmax for
-  // attacker, argmin for defender. A state whose slot has no dice is resolved
-  // to the stored successor it passes through to (or its terminal value).
-  // Undefined if the state was not reached.
-  getStateValue(state: WorkingState): number | undefined {
-    const idx = this.codeToIndex.get(this.model.canonicalCode(state));
-    if (idx !== undefined) return this.values[idx];
-    const resolved = this.model.resolvePassThrough(state);
-    if ('terminal' in resolved) return this.target(resolved.terminal);
-    if (resolved.state === state) return undefined;
-    const resolvedIdx = this.codeToIndex.get(
-      this.model.canonicalCode(resolved.state)
-    );
-    return resolvedIdx === undefined ? undefined : this.values[resolvedIdx];
   }
 
   canonicalKey(state: WorkingState): string {
