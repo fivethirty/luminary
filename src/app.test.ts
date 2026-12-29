@@ -107,7 +107,6 @@ const DEFENDER: Partial<CodedFleet> = {
 };
 const BATTLE = `/${battleLink(DEFENDER, {
   factionId: 'terran',
-  plannerType: 'dps',
   ships: [{ preset: 'cruiser', quantity: 2 }],
 })}`;
 
@@ -167,7 +166,7 @@ test(
     const odds = await text('.odds-list');
     expect(odds).toMatch(/^Terran [\d.]+% Orion Hegemony [\d.]+%$/);
     expect(await text('.method-note')).toBe(
-      'Exact odds, using Optimal targeting.'
+      'Exact odds, using optimal targeting.'
     );
 
     const battle = await address();
@@ -267,7 +266,7 @@ test(
     await view.click(`${ship(2, 2)} .selector-inc`);
     await waitForOdds();
     expect(await text('.odds-list')).toContain('The Ancients');
-    expect(await text('.method-note')).toContain('Optimal and NPC');
+    expect(await text('.method-note')).toContain('optimal and NPC');
   },
   TIMEOUT
 );

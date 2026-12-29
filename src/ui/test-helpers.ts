@@ -18,7 +18,7 @@ const DEFAULT_RESULTS: SimulationResults = {
     available: false,
     reason: 'no-outcomes',
   },
-  methodNote: 'Exact odds, using Optimal targeting.',
+  methodNote: 'Exact odds, using optimal targeting.',
 };
 
 export function simulationResults(
@@ -49,12 +49,11 @@ export function battleLink(...fleets: Partial<CodedFleet>[]): string {
     fleets.map((fleet) => ({
       factionId: '',
       antimatterSplitter: false,
-      plannerType: 'optimal',
       ships: [],
       ...fleet,
     }))
   );
-  return `#5${code}`;
+  return `#6${code}`;
 }
 
 export function fieldedShips(fleetIndex: number) {

@@ -5,7 +5,6 @@ import {
   addOrSwapShipPreset,
   removeFleet,
   setFleetFaction,
-  setFleetPlannerType,
   updateShipType,
   replaceFleets,
   resetFleets,
@@ -40,11 +39,9 @@ describe('State', () => {
       expect(state.fleets).toHaveLength(2);
       expect(state.fleets[0].id).toBe('fleet-0');
       expect(state.fleets[0].name).toBe('Defender');
-      expect(state.fleets[0].plannerType).toBe('optimal');
       expect(state.fleets[0].factionId).toBe('');
       expect(state.fleets[1].id).toBe('fleet-1');
       expect(state.fleets[1].name).toBe('Attacker');
-      expect(state.fleets[1].plannerType).toBe('optimal');
     });
 
     test('has no simulation results', () => {
@@ -67,7 +64,6 @@ describe('State', () => {
       expect(newFleet.shipTypes).toEqual([]);
       expect(newFleet.name).toBe('');
       expect(newFleet.id).toBe('fleet-2');
-      expect(newFleet.plannerType).toBe('optimal');
     });
 
     test('caps fleets at six players plus neutrals', () => {
@@ -422,12 +418,6 @@ describe('State', () => {
   });
 
   describe('fleet metadata', () => {
-    test('allows NPC targeting for a player fleet', () => {
-      setFleetPlannerType('fleet-1', 'npc');
-
-      expect(state.fleets[1].plannerType).toBe('npc');
-    });
-
     test('switches structures when their faction availability changes', () => {
       const orbital = addOrSwapShipPreset('fleet-0', 'orbital')!;
       expect(orbital.config.initiative).toBe(0);

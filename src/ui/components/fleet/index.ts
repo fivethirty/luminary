@@ -12,7 +12,6 @@ import {
   setDefenderSide,
   setFleetFaction,
   toggleAntimatterSplitter,
-  setFleetPlannerType,
 } from '@ui/state';
 import { ANCIENTS, FACTIONS, type FactionId } from '@game/factions';
 import { fleetColor, fleetRoleName } from '@ui/fleet-metadata';
@@ -54,16 +53,6 @@ export class FleetElement extends HTMLElement {
       toggleAntimatterSplitter(this.fleet.id);
     });
 
-    const plannerTypeSelect = this.querySelector(
-      '.planner-type-select'
-    ) as HTMLSelectElement;
-    plannerTypeSelect.value = this.fleet.plannerType;
-    plannerTypeSelect.addEventListener('change', () => {
-      const value = plannerTypeSelect.value;
-      if (value !== 'npc' && value !== 'dps' && value !== 'optimal') return;
-      setFleetPlannerType(this.fleet.id, value);
-    });
-
     this.updateTechControls();
     this.renderShips();
   }
@@ -87,7 +76,7 @@ export class FleetElement extends HTMLElement {
     const select = this.querySelector('.faction-select') as HTMLSelectElement;
     select.value = npc ? ANCIENTS : (this.fleet.factionId ?? '');
 
-    // NPC ships have no technologies or choice of targeting.
+    // NPC ships have no technologies.
     (this.querySelector('.fleet-tech') as HTMLElement).hidden =
       npc || this.fleet.shipTypes.length === 0;
   }
@@ -167,10 +156,6 @@ export class FleetElement extends HTMLElement {
       '.antimatter-splitter-checkbox'
     ) as HTMLInputElement;
     splitter.checked = this.fleet.antimatterSplitter;
-    const planner = this.querySelector(
-      '.planner-type-select'
-    ) as HTMLSelectElement;
-    planner.value = this.fleet.plannerType;
   }
 }
 

@@ -16,9 +16,9 @@ import {
 } from '@ui/share-code';
 import type { FleetState, ShipTypeConfig, SimulationResults } from '@ui/state';
 
-// `#5<code>`, where 5 is the version. Links are short-lived, so older versions
+// `#6<code>`, where 6 is the version. Links are short-lived, so older versions
 // are rejected.
-const SHARE_VERSION = '5';
+const SHARE_VERSION = '6';
 
 function codedShip(shipType: ShipTypeConfig, factionId: FactionId): CodedShip {
   const ship: CodedShip = {
@@ -41,7 +41,6 @@ function codedFleet(fleet: FleetState): CodedFleet {
   return {
     factionId: npc ? ANCIENTS : factionId,
     antimatterSplitter: fleet.antimatterSplitter && !npc,
-    plannerType: fleet.plannerType,
     ships: fleet.shipTypes
       .filter((ship) => ship.quantity > 0)
       .map((ship) => codedShip(ship, factionId)),
@@ -50,10 +49,7 @@ function codedFleet(fleet: FleetState): CodedFleet {
 
 function isDefaultFleet(fleet: CodedFleet): boolean {
   return (
-    fleet.ships.length === 0 &&
-    !fleet.factionId &&
-    !fleet.antimatterSplitter &&
-    fleet.plannerType === 'optimal'
+    fleet.ships.length === 0 && !fleet.factionId && !fleet.antimatterSplitter
   );
 }
 
@@ -100,7 +96,6 @@ function decodedFleet(
     })),
     factionId: npc ? '' : faction,
     antimatterSplitter: coded?.antimatterSplitter ?? false,
-    plannerType: coded?.plannerType ?? 'optimal',
   };
 }
 
