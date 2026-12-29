@@ -503,7 +503,7 @@ describe('Results', () => {
     const details = element.querySelector('.detailed-outcomes')!;
     expect(details.hasAttribute('open')).toBe(false);
     const summary = details.querySelector('summary')!;
-    expect(summary.textContent).toBe('Detailed outcomes');
+    expect(summary.textContent).toBe('Detailed Outcomes');
     expect(details.contains(element.querySelector('#material-impact'))).toBe(
       true
     );

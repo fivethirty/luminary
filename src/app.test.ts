@@ -911,7 +911,7 @@ describe('App shared battle links', () => {
         .querySelector('.results-card--empty')!
         .textContent!.replace(/\s+/g, ' ');
     expect(text()).toContain('Defender –Attacker –');
-    expect(text()).toContain('Average survivors Defender–Attacker–');
+    expect(text()).toContain('Average Survivors in Victory Defender–Attacker–');
     const copy = document.querySelector('.copy-summary-btn');
     expect((copy as HTMLButtonElement).disabled).toBe(true);
 
