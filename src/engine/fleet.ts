@@ -78,13 +78,17 @@ export class Fleet {
     );
   }
 
-  // Only the exact solver can plan optimally, because that needs the value of
-  // every reachable state. In a simulated battle an optimal fleet uses DPS.
+  // Planning optimally needs the value of every reachable state, which only the
+  // exact solver has. CombatRunner picks the substitute, so it can report it.
   assignDamage(shots: Shot[], targetShips: Ship[], upcomingPhases: Phase[]) {
+    const damageType = this.getDamageType();
+    if (damageType === DamageType.OPTIMAL) {
+      throw new Error('Optimal damage assignment needs the exact solver');
+    }
     return this.binnedDamageAssignment.assignDamage(
       shots,
       targetShips,
-      this.getDamageType() === DamageType.NPC ? DamageType.NPC : DamageType.DPS,
+      damageType,
       upcomingPhases,
       this.getMinShield()
     );

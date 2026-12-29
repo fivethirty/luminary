@@ -463,26 +463,19 @@ describe('Fleet', () => {
     });
   });
 
-  test('an optimal fleet uses DPS targeting in a simulated battle', () => {
-    const damageAfter = (damageType: DamageType) => {
-      const targets = [
-        new Ship(ShipType.Dreadnought, { hull: 1, initiative: 1 }),
-        new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 2 } }),
-      ];
-      const shooter = new Ship(ShipType.Cruiser);
-      new Fleet('Shooter', [shooter], false, damageType).assignDamage(
-        [{ roll: DICE_VALUES.HIT, computers: 0, damage: 2 }],
-        targets,
+  test('refuses to assign damage optimally without the exact solver', () => {
+    const fleet = new Fleet(
+      'Shooter',
+      [new Ship(ShipType.Cruiser)],
+      false,
+      DamageType.OPTIMAL
+    );
+    expect(() =>
+      fleet.assignDamage(
+        [{ roll: DICE_VALUES.HIT, computers: 0, damage: 1 }],
+        [new Ship(ShipType.Interceptor)],
         []
-      );
-      return targets.map((target) => target.remainingHP());
-    };
-
-    expect(damageAfter(DamageType.OPTIMAL)).toEqual(
-      damageAfter(DamageType.DPS)
-    );
-    expect(damageAfter(DamageType.OPTIMAL)).not.toEqual(
-      damageAfter(DamageType.NPC)
-    );
+      )
+    ).toThrow('needs the exact solver');
   });
 });
