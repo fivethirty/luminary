@@ -28,3 +28,8 @@ The app will be available at http://localhost:3000
 
 Please report any bugs using the
 [Issues](https://github.com/fivethirty/luminary/issues) tab above.
+
+## License
+
+The code is [MIT licensed](LICENSE). The ship and part images are not. See
+[SHIP_ASSETS.md](src/assets/SHIP_ASSETS.md).
