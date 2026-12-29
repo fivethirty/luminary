@@ -1,0 +1,4 @@
+# The names change with the pictures, so browsers can reuse them.
+/*.webp
+  ! Cache-Control
+  Cache-Control: public, max-age=86400

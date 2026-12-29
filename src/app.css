@@ -51,6 +51,11 @@ calc-results {
   display: block;
 }
 
+/* Hidden until the app has filled it in, so nothing jumps on load. */
+#home-content:not(:has(calc-results)) {
+  visibility: hidden;
+}
+
 .main-header {
   position: sticky;
   z-index: 10;
