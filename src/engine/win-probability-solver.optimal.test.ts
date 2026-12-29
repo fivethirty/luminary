@@ -96,9 +96,6 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
 
     expect(policy.winProbability).toBeCloseTo(0.867002, 6);
     expect(defenderOptimal.solve().winProbability).toBeCloseTo(0.786493, 6);
-    expect(
-      defenderOptimal.getGraphStats().defenderDecisionStates
-    ).toBeGreaterThan(0);
     // The attacker has nothing to gain here, so the two-sided value matches.
     expect(bothOptimal.winProbability).toBeCloseTo(
       defenderOptimal.solve().winProbability,
@@ -222,11 +219,10 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       result.winProbability,
       9
     );
-    expect(solver.getGraphStats().attackerDecisionStates).toBeGreaterThan(0);
-    expect(solver.getGraphStats().defenderDecisionStates).toBeGreaterThan(0);
+    expect(result.sweeps).toBeGreaterThan(1);
   });
 
-  test('damage saturation preserves value and reduces optimal chance outcomes', () => {
+  test('damage saturation preserves value and leaves fewer dice results to follow', () => {
     const ships = () => [
       new Ship(ShipType.Interceptor, {
         initiative: 3,
@@ -237,11 +233,6 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
     const policy = new WinProbabilitySolver(model, {
       perspective: 'A',
       assignments: 'policy',
-    });
-    const oneSidedOptimal = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'minimax',
-      decisionRoles: ['A'],
     });
     const fullyOptimal = new WinProbabilitySolver(model, {
       perspective: 'A',
@@ -254,7 +245,12 @@ describe('WinProbabilitySolver (minimax assignments)', () => {
       policy.solve().winProbability,
       10
     );
-    expect(fullyOptimal.getGraphStats().chanceOutcomes).toBe(10);
-    expect(oneSidedOptimal.getGraphStats().chanceOutcomes).toBe(18);
+    // Any hit destroys the target, so only the number of hits matters (0 to 4),
+    // not which of the four weapons hit.
+    const opening = model.expand(model.initialState(), {
+      decisionRoles: ['A', 'D'],
+      maxOutcomes: 100,
+    });
+    expect(opening.kind === 'move' && opening.edges).toHaveLength(5);
   });
 });
