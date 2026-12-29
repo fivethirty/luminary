@@ -1,500 +1,130 @@
 /**
- * Opt-in interactive combat benchmark. This is intentionally not a unit test:
- * wall-clock assertions are machine-dependent. Run with:
+ * Times battles from quick to too complex to solve, to compare before and after
+ * a change to the solver. Prints a line of JSON for each. Run with:
  *
- *   bun run benchmark:combat -- [runs]
+ *   bun run benchmark:combat [runs]
  */
-import { runCombat, type CombatRunResult } from '../src/engine/combat-runner';
+import { runCombat } from '../src/engine/combat-runner';
 import { Fleet } from '../src/engine/fleet';
-import { Ship, ShipConfig, ShipType } from '../src/engine/ship';
-import { BattleModel } from '../src/engine/battle-state';
-import {
-  WinProbabilitySolver,
-  type SolveResult,
-  type SolverGraphStats,
-} from '../src/engine/win-probability-solver';
+import { Ship, type ShipConfig, ShipType } from '../src/engine/ship';
 import { DamageType } from '../src/constants';
 
-type ShipGroup = {
-  type: ShipType;
-  count: number;
-  config: ShipConfig;
-};
+type ShipGroup = [count: number, type: ShipType, config: ShipConfig];
+type FleetShips = ShipGroup[];
 
-type FleetSpec = {
-  id: string;
-  groups: ShipGroup[];
-  damageType?: DamageType;
-  antimatterSplitter?: boolean;
-};
-
-type Scenario = {
-  name: string;
-  fleets: FleetSpec[];
-  probeExactOptimal?: { defender: number; attacker: number };
-};
-
-type SolverProbe = {
-  elapsedMillis: number;
-  solve: SolveResult;
-  graph: SolverGraphStats;
-};
-
-type BenchmarkSample = {
-  elapsedMillis: number;
-  result: CombatRunResult;
-  solverProbe?: SolverProbe;
-};
-
-const interceptor = (initiative = 3): ShipGroup => ({
-  type: ShipType.Interceptor,
-  count: 1,
-  config: { initiative, cannons: { ion: 1 } },
-});
-
-const smallMixedGroups: ShipGroup[] = [
-  {
-    type: ShipType.Interceptor,
-    count: 1,
-    config: { initiative: 3, cannons: { ion: 1 } },
-  },
-  {
-    type: ShipType.Cruiser,
-    count: 1,
-    config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-  },
+const interceptors = (count: number, config: ShipConfig = {}): ShipGroup => [
+  count,
+  ShipType.Interceptor,
+  { initiative: 3, cannons: { ion: 1 }, ...config },
+];
+const cruisers = (count: number, config: ShipConfig = {}): ShipGroup => [
+  count,
+  ShipType.Cruiser,
+  { initiative: 2, hull: 1, cannons: { ion: 1 }, ...config },
+];
+const dreadnoughts = (count: number): ShipGroup => [
+  count,
+  ShipType.Dreadnought,
+  { initiative: 1, hull: 2, cannons: { plasma: 1 } },
 ];
 
-const mediumMixedGroups: ShipGroup[] = [
-  {
-    type: ShipType.Interceptor,
-    count: 8,
-    config: { initiative: 3, cannons: { ion: 1 } },
-  },
-  {
-    type: ShipType.Cruiser,
-    count: 4,
-    config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-  },
-];
-
-const largeMixedGroups: ShipGroup[] = [
-  ...mediumMixedGroups,
-  {
-    type: ShipType.Dreadnought,
-    count: 2,
-    config: { initiative: 1, hull: 2, cannons: { plasma: 1 } },
-  },
-];
-
-const weaponFleetSpecs: FleetSpec[] = [
+const mirror = (...ships: FleetShips): FleetShips[] => [ships, ships];
+const atInitiatives = (...initiatives: number[]): FleetShips[] =>
+  initiatives.map((initiative) => [interceptors(1, { initiative })]);
+const differentWeapons: FleetShips[] = [
   { ion: 1 },
   { plasma: 1 },
   { soliton: 1 },
   { antimatter: 1 },
-].map((cannons, index) => ({
-  id: `weapon-${index + 1}`,
-  groups: [
-    {
-      type: ShipType.Interceptor,
-      count: 1,
-      config: { initiative: 3, cannons },
-    },
-  ],
-}));
-
-const scenarios: Scenario[] = [
-  mirrorScenario(
-    'interceptor + cruiser exact-optimal mirror',
-    smallMixedGroups,
-    true
-  ),
-  mirrorScenario(
-    '10 homogeneous interceptors exact-optimal mirror',
-    [
-      {
-        type: ShipType.Interceptor,
-        count: 10,
-        config: { initiative: 3, cannons: { ion: 1 } },
-      },
-    ],
-    true
-  ),
-  mirrorScenario(
-    '3 interceptors + 1 cruiser exact-optimal mirror',
-    [
-      {
-        type: ShipType.Interceptor,
-        count: 3,
-        config: { initiative: 3, cannons: { ion: 1 } },
-      },
-      {
-        type: ShipType.Cruiser,
-        count: 1,
-        config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-      },
-    ],
-    true
-  ),
-  {
-    name: '4 identical interceptor fleets engagement reuse',
-    fleets: Array.from({ length: 4 }, (_, index) => ({
-      id: `fleet-${index + 1}`,
-      groups: [interceptor()],
-    })),
-  },
-  {
-    name: '3 identical mixed fleets engagement reuse',
-    fleets: Array.from({ length: 3 }, (_, index) => ({
-      id: `fleet-${index + 1}`,
-      groups: [
-        {
-          type: ShipType.Interceptor,
-          count: 2,
-          config: { initiative: 3, cannons: { ion: 1 } },
-        },
-        {
-          type: ShipType.Cruiser,
-          count: 1,
-          config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-        },
-      ],
-    })),
-  },
-  {
-    name: '4 interceptor fleets at initiative 5, 4, 3, 3',
-    fleets: [5, 4, 3, 3].map((initiative, index) => ({
-      id: `fleet-${index + 1}`,
-      groups: [interceptor(initiative)],
-    })),
-  },
-  {
-    name: '4 interceptor fleets at initiative 1, 2, 3, 3',
-    fleets: [1, 2, 3, 3].map((initiative, index) => ({
-      id: `fleet-${index + 1}`,
-      groups: [interceptor(initiative)],
-    })),
-  },
-  {
-    name: 'missile cruiser vs interceptor swarm',
-    probeExactOptimal: { defender: 0, attacker: 1 },
-    fleets: [
-      {
-        id: 'defender',
-        groups: [
-          {
-            type: ShipType.Interceptor,
-            count: 3,
-            config: { initiative: 3, cannons: { ion: 1 } },
-          },
-        ],
-      },
-      {
-        id: 'attacker',
-        groups: [
-          {
-            type: ShipType.Cruiser,
-            count: 1,
-            config: {
-              initiative: 2,
-              hull: 1,
-              computers: 2,
-              cannons: { ion: 1 },
-              missiles: { plasma: 2 },
-            },
-          },
-        ],
-      },
-    ],
-  },
-  {
-    name: 'healing plasma cruiser duel',
-    probeExactOptimal: { defender: 0, attacker: 1 },
-    fleets: ['defender', 'attacker'].map((id) => ({
-      id,
-      groups: [
-        {
-          type: ShipType.Cruiser,
-          count: 1,
-          config: {
-            initiative: 2,
-            hull: 1,
-            heal: 1,
-            cannons: { plasma: 1 },
-          },
-        },
-      ],
-    })),
-  },
-  mirrorScenario(
-    'mixed ordinary damage dice against 1 HP targets',
-    [
-      {
-        type: ShipType.Interceptor,
-        count: 1,
-        config: {
-          initiative: 3,
-          cannons: { ion: 1, plasma: 1, soliton: 1, antimatter: 1 },
-        },
-      },
-    ],
-    true
-  ),
-  {
-    name: '4 fragile fleets with different weapons',
-    fleets: weaponFleetSpecs,
-  },
-  {
-    name: '4 fragile Max DPS fleets with different weapons',
-    fleets: weaponFleetSpecs.map((fleet) => ({
-      ...fleet,
-      id: `dps-${fleet.id}`,
-      damageType: DamageType.DPS,
-    })),
-  },
-  {
-    name: 'role-reversed asymmetric engagement reuse opportunity',
-    fleets: [
-      {
-        id: 'fast-1',
-        groups: [interceptor(3)],
-      },
-      {
-        id: 'slow-1',
-        groups: [
-          {
-            type: ShipType.Cruiser,
-            count: 1,
-            config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-          },
-        ],
-      },
-      {
-        id: 'fast-2',
-        groups: [interceptor(3)],
-      },
-      {
-        id: 'slow-2',
-        groups: [
-          {
-            type: ShipType.Cruiser,
-            count: 1,
-            config: { initiative: 2, hull: 1, cannons: { ion: 1 } },
-          },
-        ],
-      },
-    ],
-  },
-  mirrorScenario(
-    '8 interceptors + 4 cruisers optimal mirror',
-    mediumMixedGroups
-  ),
-  mirrorScenario(
-    '8 interceptors + 4 cruisers + 2 dreadnoughts optimal mirror',
-    largeMixedGroups
-  ),
+].map((cannons) => [interceptors(1, { cannons })]);
+const everyShip: FleetShips = [
+  interceptors(8),
+  cruisers(4),
+  dreadnoughts(2),
+  [4, ShipType.Starbase, { initiative: 4, hull: 2, cannons: { ion: 1 } }],
 ];
 
-function mirrorScenario(
-  name: string,
-  groups: ShipGroup[],
-  probeExactOptimal = false
-): Scenario {
-  return {
-    name,
-    fleets: [
-      {
-        id: 'defender',
-        groups,
-      },
-      {
-        id: 'attacker',
-        groups,
-      },
-    ],
-    probeExactOptimal: probeExactOptimal
-      ? { defender: 0, attacker: 1 }
-      : undefined,
-  };
-}
+// Fleets are listed defender first.
+const battles: Record<string, FleetShips[]> = {
+  'interceptor + cruiser mirror': mirror(interceptors(1), cruisers(1)),
+  '10 interceptors mirror': mirror(interceptors(10)),
+  '3 interceptors + cruiser mirror': mirror(interceptors(3), cruisers(1)),
+  '4 identical fleets': atInitiatives(3, 3, 3, 3),
+  '3 identical mixed fleets': Array.from({ length: 3 }, () => [
+    interceptors(2),
+    cruisers(1),
+  ]),
+  '4 fleets at initiative 5, 4, 3, 3': atInitiatives(5, 4, 3, 3),
+  '4 fleets at initiative 1, 2, 3, 3': atInitiatives(1, 2, 3, 3),
+  'interceptors vs missile cruiser': [
+    [interceptors(3)],
+    [cruisers(1, { computers: 2, missiles: { plasma: 2 } })],
+  ],
+  'healing plasma cruiser mirror': mirror(
+    cruisers(1, { heal: 1, cannons: { plasma: 1 } })
+  ),
+  'every cannon mirror': mirror(
+    interceptors(1, {
+      cannons: { ion: 1, plasma: 1, soliton: 1, antimatter: 1 },
+    })
+  ),
+  '4 fleets with different weapons': differentWeapons,
+  '4 fleets with different weapons, Max DPS': differentWeapons,
+  'interceptor, cruiser, interceptor, cruiser': [
+    [interceptors(1)],
+    [cruisers(1)],
+    [interceptors(1)],
+    [cruisers(1)],
+  ],
+  '8 interceptors + 4 cruisers mirror': mirror(interceptors(8), cruisers(4)),
+  '8 interceptors + 4 cruisers + 2 dreadnoughts mirror': mirror(
+    interceptors(8),
+    cruisers(4),
+    dreadnoughts(2)
+  ),
+  '3 fleets of every ship': [everyShip, everyShip, everyShip],
+};
 
 const runs = Math.max(1, Number.parseInt(process.argv[2] ?? '3', 10) || 3);
-
-for (const scenario of scenarios) {
-  // Warm the scenario without including it in the reported samples.
-  runScenario(scenario, 0x5eed - 1);
-  const samples: BenchmarkSample[] = [];
-  for (let run = 0; run < runs; run++) {
-    samples.push(runScenario(scenario, 0x5eed + run));
-  }
-
-  const results = samples.map(({ result }) => result);
+for (const [battle, fleets] of Object.entries(battles)) {
+  const targeting = battle.endsWith('Max DPS')
+    ? DamageType.DPS
+    : DamageType.OPTIMAL;
+  const run = () => {
+    const engineFleets = buildFleets(fleets, targeting);
+    const startedAt = performance.now();
+    const result = runCombat(engineFleets);
+    return { ...result, millis: performance.now() - startedAt };
+  };
+  // The first run is slower while the code warms up, so it is not counted.
+  run();
+  const results = Array.from({ length: runs }, run).sort(
+    (a, b) => a.millis - b.millis
+  );
+  const median = results[Math.floor(runs / 2)];
   console.log(
     JSON.stringify({
-      scenario: scenario.name,
-      runs,
-      timingMillis: summarize(
-        samples.map(({ elapsedMillis }) => elapsedMillis),
-        1
+      battle,
+      medianMs: round(median.millis, 1),
+      slowestMs: round(results[runs - 1].millis, 1),
+      tier: median.tier,
+      wins: Object.values(median.lastFleetStanding).map((odds) =>
+        round(odds, 4)
       ),
-      tierCounts: countValues(results.map(({ tier }) => tier)),
-      iterations: summarize(
-        results.flatMap(({ iterations }) =>
-          iterations === undefined ? [] : [iterations]
-        ),
-        0
-      ),
-      outcome: {
-        fleetWin: Object.fromEntries(
-          scenario.fleets.map(({ id }) => [
-            id,
-            summarize(
-              results.map(
-                ({ lastFleetStanding }) => lastFleetStanding[id] ?? 0
-              ),
-              4
-            ),
-          ])
-        ),
-        draw: summarize(
-          results.map(({ drawPercentage }) => drawPercentage),
-          4
-        ),
-      },
-      scenarioInput: {
-        shipTypesPerFleet: scenario.fleets.map(({ groups }) => groups.length),
-        shipsPerFleet: scenario.fleets.map(({ groups }) =>
-          groups.reduce((total, group) => total + group.count, 0)
-        ),
-      },
-      solverProbe: summarizeSolverProbes(
-        samples.flatMap(({ solverProbe }) =>
-          solverProbe === undefined ? [] : [solverProbe]
-        )
-      ),
-      terminalCompositions: summarize(
-        results.map(({ survivorDistribution }) => survivorDistribution.length),
-        0
-      ),
+      draw: round(median.drawPercentage, 4),
     })
   );
 }
 
-function runScenario(scenario: Scenario, seed: number): BenchmarkSample {
-  const roller = seededD6(seed);
-  const fleets = scenario.fleets.map(
-    ({ id, groups, antimatterSplitter = false, damageType }) =>
-      new Fleet(
-        id,
-        buildShips(groups, roller),
-        antimatterSplitter,
-        damageType ?? DamageType.OPTIMAL
-      )
-  );
-  const startedAt = performance.now();
-  const result = runCombat(fleets);
-  const elapsedMillis = performance.now() - startedAt;
-  return {
-    elapsedMillis,
-    result,
-    solverProbe: scenario.probeExactOptimal
-      ? runExactOptimalProbe(
-          scenario.fleets[scenario.probeExactOptimal.defender],
-          scenario.fleets[scenario.probeExactOptimal.attacker]
-        )
-      : undefined,
-  };
-}
-
-function seededD6(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
-    return (state % 6) + 1;
-  };
-}
-
-function buildShips(groups: ShipGroup[], roller?: () => number): Ship[] {
-  return groups.flatMap(({ type, count, config }) =>
-    Array.from({ length: count }, () => new Ship(type, config, roller))
-  );
-}
-
-function runExactOptimalProbe(
-  defender: FleetSpec,
-  attacker: FleetSpec
-): SolverProbe {
-  const startedAt = performance.now();
-  const model = new BattleModel(
-    buildShips(attacker.groups),
-    buildShips(defender.groups),
-    attacker.antimatterSplitter ?? false,
-    defender.antimatterSplitter ?? false
-  );
-  const solver = new WinProbabilitySolver(model, {
-    perspective: 'A',
-    assignments: 'minimax',
-  });
-  const solve = solver.solve();
-  return {
-    elapsedMillis: performance.now() - startedAt,
-    solve,
-    graph: solver.getGraphStats(),
-  };
-}
-
-function summarizeSolverProbes(probes: SolverProbe[]) {
-  if (probes.length === 0) return undefined;
-  const first = probes[0];
-  const workSignature = ({ solve, graph }: SolverProbe) =>
-    JSON.stringify({
-      ok: solve.ok,
-      states: solve.states,
-      sweeps: solve.sweeps,
-      reason: solve.reason,
-      graph,
-    });
-  return {
-    timingMillis: summarize(
-      probes.map(({ elapsedMillis }) => elapsedMillis),
-      1
-    ),
-    solve: {
-      ok: first.solve.ok,
-      attackerWinProbability: round(first.solve.winProbability, 6),
-      states: first.solve.states,
-      sweeps: first.solve.sweeps,
-      reason: first.solve.reason,
-    },
-    graph: first.graph,
-    workCountersConsistent: probes.every(
-      (probe) => workSignature(probe) === workSignature(first)
-    ),
-  };
-}
-
-function summarize(values: number[], digits: number) {
-  if (values.length === 0) return undefined;
-  const sorted = values.slice().sort((a, b) => a - b);
-  const midpoint = Math.floor(sorted.length / 2);
-  const median =
-    sorted.length % 2 === 0
-      ? (sorted[midpoint - 1] + sorted[midpoint]) / 2
-      : sorted[midpoint];
-  return {
-    median: round(median, digits),
-    min: round(sorted[0], digits),
-    max: round(sorted.at(-1)!, digits),
-  };
-}
-
-function countValues(values: string[]): Record<string, number> {
-  const counts: Record<string, number> = {};
-  for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
-  return counts;
-}
-
 function round(value: number, digits: number): number {
-  const scale = 10 ** digits;
-  return Math.round(value * scale) / scale;
+  return Number(value.toFixed(digits));
+}
+
+function buildFleets(fleets: FleetShips[], targeting: DamageType): Fleet[] {
+  return fleets.map((groups, index) => {
+    const ships = groups.flatMap(([count, type, config]) =>
+      Array.from({ length: count }, () => new Ship(type, config))
+    );
+    return new Fleet(`${index}`, ships, false, targeting);
+  });
 }
