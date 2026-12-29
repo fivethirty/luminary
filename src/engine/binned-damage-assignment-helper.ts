@@ -62,9 +62,19 @@ export class BinnedDamageAssignmentHelper {
       upcomingPhases,
       targetShield
     );
-    const volleys = ships.map((ship, index) =>
-      possibleVolleys(piles, index, ship.remainingHP(), scoreDamage)
-    );
+    const volleys: Volley[][] = [];
+    ships.forEach((ship, index) => {
+      const previous = ships[index - 1];
+      // Identical ships are sorted together and can be hit in the same ways.
+      const same =
+        previous?.configKey() === ship.configKey() &&
+        previous.remainingHP() === ship.remainingHP();
+      volleys.push(
+        same
+          ? volleys[index - 1]
+          : possibleVolleys(piles, index, ship.remainingHP(), scoreDamage)
+      );
+    });
     const allShots = piles.reduce(
       (state, { count, stride }) => state + count * stride,
       0

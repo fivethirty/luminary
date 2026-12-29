@@ -103,12 +103,27 @@ type CanonicalGroup = {
 // multisets and the memo can key on the canonical HP code; otherwise it keys
 // on the raw roster HP vector, which is always exact.
 type HeuristicMemoContext = { prefix: string; groupOrderFree: boolean };
+// What a side's HP vector says about it. Millions of joint states share a few
+// thousand vectors, so this is worked out once for each (see factsOf).
+type SideFacts = {
+  // Canonical group histogram codes stacked as mixed radix.
+  code: number;
+  alive: boolean;
+  hasCannons: boolean;
+  minShield: number;
+  // By schedule index: whether a living ship rolls dice in that slot.
+  rollsDice: boolean[];
+  // The vector after end-of-round healing.
+  healed: number[];
+};
+
 // Everything the model knows about one side of a battle. The expansion paths
 // pick the shooter and the target once per call instead of choosing between
 // attacker and defender fields at every use.
 class SideModel {
   // The other side; set once both sides exist.
   opponent!: SideModel;
+  readonly facts = new Map<number[], SideFacts>();
 
   constructor(
     readonly role: Role,
@@ -186,18 +201,14 @@ export class BattleModel {
     string,
     TransitionTemplate | null
   >();
-  private readonly ctxSignatures = new WeakMap<ExpandContext, string>();
   private readonly slotOutcomeCache = new Map<string, SlotOutcome[]>();
   // Deterministic NPC/DPS assignment results keyed by everything the planners
   // read (see heuristicMemoKey). Values are the resulting target HP per
   // canonical group in (current HP, roster index) order.
   private readonly heuristicMemo = new Map<string, number[]>();
   private readonly heuristicContexts = new Map<string, HeuristicMemoContext>();
-  private readonly shotSignatures = new WeakMap<Shot[], string>();
   private readonly slotTailSignatures: string[];
   private readonly slotTailActivations: string[][];
-  // One helper for the whole solve: its planners only cache pure per-config
-  // priorities, and the mutable engine also keeps one helper per fleet.
   private readonly assignmentHelper = new BinnedDamageAssignmentHelper();
 
   constructor(
@@ -380,14 +391,8 @@ export class BattleModel {
   // string key when the fleets are too large for one safe integer.
   canonicalCode(state: WorkingState): number {
     if (!this.canonicalCodeFits) return this.intern(this.canonicalKey(state));
-    const sideA = BattleModel.canonicalSideCode(
-      this.attacker.canonicalGroups,
-      state.hpA
-    );
-    const sideD = BattleModel.canonicalSideCode(
-      this.defender.canonicalGroups,
-      state.hpB
-    );
+    const sideA = this.factsOf(this.attacker, state.hpA).code;
+    const sideD = this.factsOf(this.defender, state.hpB).code;
     return (
       state.slot +
       this.schedule.length * (sideA + this.attacker.canonicalRadix * sideD)
@@ -504,30 +509,32 @@ export class BattleModel {
     }).sort((a, b) => a.key.localeCompare(b.key));
   }
 
-  // Whether any living ship would roll dice in `slotIndex`. A slot with no
-  // dice is a deterministic pass-through, so advance() skips it.
-  private slotHasDice(
-    slotIndex: number,
-    hpA: number[],
-    hpB: number[]
-  ): boolean {
-    const hp = this.schedule[slotIndex].role === 'A' ? hpA : hpB;
-    const indices = this.slotDiceIndices[slotIndex];
-    for (let i = 0; i < indices.length; i++) {
-      if (hp[indices[i]] > 0) return true;
+  // Vectors are never mutated, so the same array always has the same facts.
+  private factsOf(side: SideModel, hp: number[]): SideFacts {
+    let facts = side.facts.get(hp);
+    if (!facts) {
+      const living = side.templates.filter((_, i) => hp[i] > 0);
+      facts = {
+        code: BattleModel.canonicalSideCode(side.canonicalGroups, hp),
+        alive: living.length > 0,
+        hasCannons: living.some((ship) => ship.hasCannons()),
+        minShield: living.length
+          ? Math.min(...living.map((ship) => ship.shields))
+          : 0,
+        rollsDice: this.schedule.map(
+          (slot, index) =>
+            slot.role === side.role &&
+            this.slotDiceIndices[index].some((i) => hp[i] > 0)
+        ),
+        healed: side.templates.some((ship) => ship.heal > 0)
+          ? hp.map((h, i) =>
+              healedHp(h, side.templates[i].maxHP(), side.templates[i].heal)
+            )
+          : hp,
+      };
+      side.facts.set(hp, facts);
     }
-    return false;
-  }
-
-  private anyAlive(hp: number[]): boolean {
-    return hp.some((h) => h > 0);
-  }
-
-  private hasLivingCannon(templates: Ship[], hp: number[]): boolean {
-    for (let i = 0; i < templates.length; i++) {
-      if (hp[i] > 0 && templates[i].hasCannons()) return true;
-    }
-    return false;
+    return facts;
   }
 
   // Advance from `fromSlot` to the next slot that has dice, applying heal +
@@ -537,10 +544,9 @@ export class BattleModel {
   // missile slots are still consumed exactly once because the walk only moves
   // forward through the prefix and wraps to the first cannon slot.
   private advance(hpA: number[], hpB: number[], fromSlot: number): Successor {
-    const terminal = terminalFromSurvival(
-      this.anyAlive(hpA),
-      this.anyAlive(hpB)
-    );
+    let attacker = this.factsOf(this.attacker, hpA);
+    let defender = this.factsOf(this.defender, hpB);
+    const terminal = terminalFromSurvival(attacker.alive, defender.alive);
     if (terminal) return { terminal, hpA, hpB };
 
     const lastSlot = this.schedule.length - 1;
@@ -550,27 +556,23 @@ export class BattleModel {
     for (let steps = 0; steps <= this.schedule.length; steps++) {
       if (slot === lastSlot) {
         // End of a cannon cycle: heal both fleets, then check stalemate.
-        hpA = this.applyHeal(this.attacker.templates, hpA);
-        hpB = this.applyHeal(this.defender.templates, hpB);
+        hpA = attacker.healed;
+        hpB = defender.healed;
+        attacker = this.factsOf(this.attacker, hpA);
+        defender = this.factsOf(this.defender, hpB);
         const stalemate = terminalFromStalemate(
-          this.hasLivingCannon(this.attacker.templates, hpA),
-          this.hasLivingCannon(this.defender.templates, hpB)
+          attacker.hasCannons,
+          defender.hasCannons
         );
         if (stalemate) return { terminal: stalemate, hpA, hpB };
         slot = this.numMissileSlots;
       } else {
         slot += 1;
       }
-      if (this.slotHasDice(slot, hpA, hpB))
+      if (attacker.rollsDice[slot] || defender.rollsDice[slot])
         return { state: { hpA, hpB, slot } };
     }
     throw new Error('advance did not find a slot with dice within one cycle');
-  }
-
-  private applyHeal(templates: Ship[], hp: number[]): number[] {
-    return hp.map((h, i) =>
-      healedHp(h, templates[i].maxHP(), templates[i].heal)
-    );
   }
 
   private materializeFleet(
@@ -639,17 +641,11 @@ export class BattleModel {
     return code;
   }
 
-  // Shots in the order the binned helper will process them. Cached per outcome
-  // object because slot outcomes are shared across every expansion of a slot.
+  // Shots in the order the binned helper will process them.
   private shotSignature(shots: Shot[]): string {
-    let signature = this.shotSignatures.get(shots);
-    if (signature === undefined) {
-      signature = sortShotsForAssignment(shots)
-        .map((shot) => `${shot.roll},${shot.computers},${shot.damage}`)
-        .join(';');
-      this.shotSignatures.set(shots, signature);
-    }
-    return signature;
+    return sortShotsForAssignment(shots)
+      .map((shot) => `${shot.roll},${shot.computers},${shot.damage}`)
+      .join(';');
   }
 
   // `shooterShield` is the shooting fleet's minimum living shield: the
@@ -828,15 +824,11 @@ export class BattleModel {
    */
   expand(state: WorkingState, ctx: ExpandContext): Expansion {
     ctx.checkDeadline?.();
-    if (!this.anyAlive(state.hpA)) {
-      return {
-        kind: 'terminal',
-        outcome: this.anyAlive(state.hpB) ? 'DefenderWins' : 'Draw',
-      };
-    }
-    if (!this.anyAlive(state.hpB)) {
-      return { kind: 'terminal', outcome: 'AttackerWins' };
-    }
+    const outcome = terminalFromSurvival(
+      this.factsOf(this.attacker, state.hpA).alive,
+      this.factsOf(this.defender, state.hpB).alive
+    );
+    if (outcome) return { kind: 'terminal', outcome };
 
     const shooter = this.side(this.schedule[state.slot].role);
     const shooterHp = shooter.hp(state);
@@ -877,35 +869,12 @@ export class BattleModel {
     }
     let shooterPart = 0;
     if (slot.missile || this.slotHasRift[slotIndex]) {
-      shooterPart = BattleModel.canonicalSideCode(
-        shooter.canonicalGroups,
-        shooterHp
-      );
+      shooterPart = this.factsOf(shooter, shooterHp).code;
     } else if (shooter.mixedShields) {
-      shooterPart = this.minLivingShield(shooter.templates, shooterHp);
+      shooterPart = this.factsOf(shooter, shooterHp).minShield;
     }
-    const targetCode = BattleModel.canonicalSideCode(
-      target.canonicalGroups,
-      targetHp
-    );
-    return `${slotIndex}|${this.ctxSignature(ctx)}|${diceCode}|${shooterPart}|${targetCode}`;
-  }
-
-  private ctxSignature(ctx: ExpandContext): string {
-    let signature = this.ctxSignatures.get(ctx);
-    if (signature === undefined) {
-      signature = `${ctx.decisionRoles.join('')}:${ctx.maxOutcomes}`;
-      this.ctxSignatures.set(ctx, signature);
-    }
-    return signature;
-  }
-
-  private minLivingShield(templates: Ship[], hp: number[]): number {
-    let min = Infinity;
-    for (let i = 0; i < templates.length; i++) {
-      if (hp[i] > 0 && templates[i].shields < min) min = templates[i].shields;
-    }
-    return min === Infinity ? 0 : min;
+    const targetCode = this.factsOf(target, targetHp).code;
+    return `${slotIndex}|${ctx.decisionRoles.join('')}:${ctx.maxOutcomes}|${diceCode}|${shooterPart}|${targetCode}`;
   }
 
   // Applies the joint advance step (terminal checks, slot walk, heal and
@@ -1106,7 +1075,7 @@ export class BattleModel {
     return this.heuristicContext(
       shooter.opponent,
       control.damageType,
-      this.minLivingShield(shooter.templates, shooterHp),
+      this.factsOf(shooter, shooterHp).minShield,
       slotIndex
     ).groupOrderFree;
   }
@@ -1181,7 +1150,10 @@ export class BattleModel {
       : this.applyRiftSelfDamage(outcome.selfDamage, scratch);
     ctx.checkDeadline?.();
 
-    if (outcome.shots.length === 0 || !this.anyAlive(targetHp)) {
+    if (
+      outcome.shots.length === 0 ||
+      !this.factsOf(shooter.opponent, targetHp).alive
+    ) {
       // No target damage this outcome.
       return {
         prob: outcome.prob,
@@ -1351,23 +1323,19 @@ export class BattleModel {
     fromSlot: number,
     slot: Slot
   ): Successor {
-    const attackerAlive = this.anyAlive(hpA);
-    const defenderAlive = this.anyAlive(hpB);
+    const attacker = this.factsOf(this.attacker, hpA);
+    const defender = this.factsOf(this.defender, hpB);
     if (slot.missile) {
       // Missile phases only check target death (battle.ts resolveMissilePhase).
-      if (slot.role === 'A' && !defenderAlive)
+      if (slot.role === 'A' && !defender.alive)
         return { terminal: 'AttackerWins', hpA, hpB };
-      if (slot.role === 'D' && !attackerAlive)
+      if (slot.role === 'D' && !attacker.alive)
         return { terminal: 'DefenderWins', hpA, hpB };
       return this.advance(hpA, hpB, fromSlot);
     }
-    const terminal = terminalFromSurvival(attackerAlive, defenderAlive);
+    const terminal = terminalFromSurvival(attacker.alive, defender.alive);
     if (terminal) {
-      return {
-        terminal,
-        hpA: this.applyHeal(this.attacker.templates, hpA),
-        hpB: this.applyHeal(this.defender.templates, hpB),
-      };
+      return { terminal, hpA: attacker.healed, hpB: defender.healed };
     }
     return this.advance(hpA, hpB, fromSlot);
   }
