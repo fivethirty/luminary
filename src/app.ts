@@ -90,11 +90,8 @@ function clearAll() {
 }
 
 // A new history entry, so Back returns to the battle.
-function openEmptyHome() {
-  if (window.location.pathname + window.location.hash !== '/') {
-    window.history.pushState(null, '', '/');
-  }
-  handleRouteChange();
+function resetBattle() {
+  if (window.location.hash) window.history.pushState(null, '', '/');
   clearAll();
 }
 
@@ -283,7 +280,7 @@ export function init() {
     .addEventListener('click', addFleetHandler);
   document
     .getElementById('clear-all-btn')!
-    .addEventListener('click', openEmptyHome);
+    .addEventListener('click', resetBattle);
   document.addEventListener('fleet-removed', renderFleets);
 
   document
@@ -295,10 +292,9 @@ export function init() {
         if (metaKey || ctrlKey || shiftKey) return;
         event.preventDefault();
         const path = link.getAttribute('href')!;
-        if (path === '/') {
-          openEmptyHome();
-        } else if (path !== window.location.pathname) {
-          window.history.pushState(null, '', path);
+        if (path !== window.location.pathname) {
+          const battle = path === '/' ? encodeBattleHash(state.fleets) : '';
+          window.history.pushState(null, '', path + battle);
           handleRouteChange();
         }
         window.scrollTo(0, 0);
