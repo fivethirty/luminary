@@ -57,8 +57,7 @@ export class MultiBattle {
           this.fleets.splice(secondLastIndex, 1);
           break;
         case BattleOutcome.Defender:
-          // A stalemate or the round cap removes the attacker alive: the
-          // retreat the Stalemate rule requires.
+          // A stalemate or the round cap makes the attacker retreat alive.
           if (
             attacker.isAlive() &&
             this.engagementsFought[attacker.name] === 1

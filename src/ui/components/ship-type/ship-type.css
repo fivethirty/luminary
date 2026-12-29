@@ -4,8 +4,7 @@ calc-ship-type {
   max-width: 100%;
 }
 
-/* The card itself is styled by ship-blueprint.css. The tile fills the same
-   space as the widest blueprint so every card is the same size. */
+/* The card is styled by ship-blueprint.css. */
 .ship-tile {
   display: flex;
   justify-content: center;

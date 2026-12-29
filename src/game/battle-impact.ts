@@ -1,14 +1,12 @@
 import { ShipType } from '@calc/ship';
 import type { FactionId } from '@game/factions';
 
-/** What the costs need to know about a fleet. */
 interface ImpactFleet {
   id: string;
   factionId?: FactionId;
   shipTypes: readonly { type: ShipType; quantity: number }[];
 }
 
-/** One way the battle can end: each fleet's surviving ships, by fleet id. */
 export interface SurvivorDistributionEntry {
   probability: number;
   survivors: Record<string, Record<string, number>>;
@@ -24,7 +22,7 @@ const STANDARD_SHIP_RESOURCE_COSTS: Readonly<
   [ShipType.Starbase]: 3,
 };
 
-/** Species-board build costs that differ from the standard player board. */
+/** Where a species' costs differ from the standard board. */
 export const FACTION_SHIP_RESOURCE_COST_OVERRIDES: FactionShipResourceCostOverrides =
   {
     mechanema: {
@@ -64,10 +62,6 @@ type FactionShipResourceCostOverrides = Readonly<
 >;
 
 interface MaterialLossOptions {
-  /**
-   * Overrides only the listed hulls for a faction. Other hulls retain their
-   * standard costs, and the override never changes which hulls are legal.
-   */
   factionCostOverrides?: FactionShipResourceCostOverrides;
 }
 
@@ -83,11 +77,7 @@ export interface FleetMaterialLossSummary {
   lossDistribution: MaterialLossDistributionEntry[];
 }
 
-/**
- * Computes fleet value and losses from terminal survivor outcomes. Fleets that
- * contain an unpriced hull (currently NPC fleets) are omitted rather than
- * presenting their combat strength as zero resources.
- */
+/** Leaves out fleets with a ship that has no price, such as NPCs. */
 export function calculateMaterialLosses(
   fleets: readonly ImpactFleet[],
   survivorDistribution: readonly SurvivorDistributionEntry[],
@@ -167,16 +157,12 @@ interface FleetReputationDrawSummary {
   expectedDraws: number;
 }
 
-/**
- * `destroyedShipsCreditedToFleet` holds everything destroyed in engagements
- * involving each fleet. A fleet without an entry never reached an engagement.
- */
+/** A fleet without an entry never fought. */
 export interface ReputationSurvivorDistributionEntry extends SurvivorDistributionEntry {
   destroyedShipsCreditedToFleet: Record<
     string,
     Partial<Record<ShipType, number>>
   >;
-  /** Fleets removed alive by the only engagement they fought (see engine). */
   retreatedFromOnlyBattle: string[];
 }
 
@@ -191,15 +177,9 @@ export type ReputationDrawDistributionResult =
     };
 
 /**
- * Calculates reputation tile draws for every fleet in the combat setup.
- *
- * Rules assumption: participation is one draw, destroyed hull reputation is
- * added one-for-one, and the combined total is capped at five draws. A fleet
- * that never reaches an engagement receives zero draws for that outcome, and a
- * fleet that retreated from the only battle it fought loses the participation
- * draw: the Retreat Penalty (RB p.21; FAQ p.30), after the retreat the Stalemate
- * rule requires (RB p.20). One tile covers participating in "one or more
- * battles", so a fleet that fought an earlier battle keeps it.
+ * One draw for taking part and the destroyed ships' reputation, up to five.
+ * Retreating from its only battle costs a fleet the first draw (RB p.20-21, FAQ
+ * p.30).
  */
 export function calculateReputationDrawDistributions(
   fleets: readonly ImpactFleet[],

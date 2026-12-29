@@ -8,8 +8,6 @@ const TARGETING_NAMES: Record<DamageType, string> = {
   [DamageType.NPC]: 'NPC',
 };
 
-// Says how the odds were worked out, and what had to give if the battle was too
-// complex to solve the way its fleets asked.
 export function methodNote(
   result: CombatRunResult,
   engineFleets: readonly Fleet[]

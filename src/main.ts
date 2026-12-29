@@ -2,8 +2,7 @@ import { init } from './app';
 
 init();
 
-// Offline support (table play with no signal). Skipped in dev, where the
-// service worker file isn't served and caching would fight hot reload.
+// Not in dev, where caching would fight hot reload.
 const isLocalhost = ['localhost', '127.0.0.1'].includes(
   window.location.hostname
 );

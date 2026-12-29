@@ -42,8 +42,7 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
   }
 
   private getFirepower(ship: Ship, targetShield?: number): Firepower {
-    // Rift dice ignore computers and shields, so a rift die is worth its
-    // expected damage whether or not the target shield is known.
+    // Rift dice ignore computers and shields.
     const riftDamage = ship.rift * EXPECTED_RIFT_DIE_DAMAGE;
     const hitChance =
       targetShield === undefined
@@ -91,7 +90,6 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
       if (damage >= hp) {
         return weight * KILL_WEIGHT - (damage - hp) * this.overkillPenalty;
       }
-      // Prioritize damage to ships that are closer to being destroyed
       return weight + 2 ** (sortedShips[shipIndex].maxHP() - (hp - damage));
     };
   }
@@ -124,7 +122,6 @@ export class DpsRemovalDamagePlanner extends AbstractDamagePlanner {
       if (initDiff !== 0) {
         return initDiff;
       }
-      // Reputation
       return DAMAGE_PRIORTY[a.type] - DAMAGE_PRIORTY[b.type];
     });
     return sortedArr;

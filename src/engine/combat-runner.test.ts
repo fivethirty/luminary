@@ -14,8 +14,7 @@ const summary = (defenderWins: number): CombatOutcomeSummary => ({
   survivorDistribution: [],
 });
 
-// Runs a battle between fleets with this targeting on a fake clock. Each exact
-// solve takes the next of `solves`, and fails if it was given less time.
+// Uses a fake clock. Each exact solve takes the next of `solves`.
 function run(targeting: DamageType[], solves: number[]) {
   let clock = 0;
   const attempts: { targeting: DamageType[]; maxMillis: number }[] = [];

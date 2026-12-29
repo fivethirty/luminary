@@ -2,20 +2,16 @@ import { DICE_VALUES } from 'src/constants';
 import { riftDamage, rollHits } from './battle-rules';
 import { Ship, Shot, WEAPON_TYPES, WeaponDamage } from './ship';
 
-// One joint outcome of every die fired in a slot: the exact multiset of Shots
-// that land on the enemy (roll chosen so `Ship.shotHits` reproduces the hit
-// class), plus how many rift self-damage hits struck the firing fleet.
+// One result of all the dice in a slot. Rolls that hit the same ships count as
+// one.
 export type SlotOutcome = {
   prob: number;
   shots: Shot[];
   selfDamage: number;
 };
 
-// One equivalence class of a single die: the rolls that share a hit-set (or
-// self/target behaviour for rift) collapse into one weighted outcome.
 type DieClass = { prob: number; shots: Shot[]; selfDamage: number };
 
-// A group of identical dice, expanded to its per-die classes.
 type DieGroup = { count: number; classes: DieClass[] };
 
 type AbortCheck = (force?: boolean) => boolean;
@@ -33,16 +29,12 @@ function makeAbortCheck(shouldAbort?: () => boolean): AbortCheck {
   };
 }
 
-// Classes for one ordinary (cannon or missile) die against the distinct living
-// enemy shield values. Rolls with identical hit-sets merge; the empty hit-set
-// rolls (always including a natural 1) become a single no-shot "miss" class.
 function weaponDieClasses(
   computers: number,
   damage: number,
   splitter: boolean,
   shieldSet: number[]
 ): DieClass[] {
-  // Group rolls 1..6 by their hit-set signature over shieldSet.
   const bySignature = new Map<string, number[]>();
   for (let roll = 1; roll <= DICE_VALUES.NUM_SIDES; roll++) {
     const signature = shieldSet
@@ -60,12 +52,10 @@ function weaponDieClasses(
   for (const [signature, rolls] of bySignature) {
     const prob = rolls.length / DICE_VALUES.NUM_SIDES;
     if (!signature.includes('1')) {
-      // Hits nothing: a landed-but-unassignable / missed die. No shot.
       classes.push({ prob, shots: [], selfDamage: 0 });
       continue;
     }
-    // Representative roll reproduces this exact hit-set (all rolls in the class
-    // share it, so the smallest works).
+    // Any roll in the class hits the same ships.
     const roll = Math.min(...rolls);
     const shots: Shot[] =
       splitter && damage > 1
@@ -76,7 +66,6 @@ function weaponDieClasses(
   return classes;
 }
 
-// Target damage lands as a guaranteed-hit shot; self damage is counted.
 function riftDieClasses(): DieClass[] {
   const classes: DieClass[] = [];
   const prob = 1 / DICE_VALUES.NUM_SIDES;
@@ -96,8 +85,7 @@ function riftDieClasses(): DieClass[] {
   return [{ prob: missProb, shots: [], selfDamage: 0 }, ...classes];
 }
 
-// Multiset outcomes of `count` identical dice with the given classes: every
-// composition (n_1..n_k) summing to count, weighted multinomially.
+// Every mix of results from `count` identical dice.
 function multisetOutcomeCount(
   dieCount: number,
   classCount: number,
@@ -105,10 +93,7 @@ function multisetOutcomeCount(
 ): number | null {
   if (classCount <= 1 || dieCount === 0) return 1;
 
-  // The number of weak compositions of dieCount into classCount buckets is
-  // C(dieCount + classCount - 1, classCount - 1). Die classes are few (at
-  // most the six die faces), so evaluate the small side of the binomial and
-  // stop as soon as the caller's useful range is exceeded.
+  // C(dieCount + classCount - 1, classCount - 1), stopping once past the limit.
   const choose = Math.min(classCount - 1, dieCount);
   const total = dieCount + classCount - 1;
   let result = 1;
@@ -160,7 +145,6 @@ function expandGroup(
       return;
     }
     if (classIdx === classes.length - 1) {
-      // Last class takes all remaining dice.
       if (results.length >= maxOutcomes) {
         aborted = true;
         return;
@@ -227,12 +211,7 @@ function factorial(n: number): number {
   return f;
 }
 
-/**
- * Enumerates every joint dice outcome for one slot: the ships firing (living
- * ships at the slot's initiative), their weapon/rift dice against the distinct
- * living enemy shields. Returns null if the outcome count exceeds `maxOutcomes`
- * or the optional cooperative cancellation predicate requests an abort.
- */
+/** Null past `maxOutcomes`, or if told to abort. */
 export function enumerateSlotOutcomes(
   shooters: Ship[],
   missilePhase: boolean,
@@ -247,7 +226,6 @@ export function enumerateSlotOutcomes(
   const shieldSet = Array.from(new Set(enemyShields)).sort((a, b) => a - b);
   const effectiveDamageCeiling = Math.max(1, ordinaryDamageCeiling);
 
-  // Merge identical dice across ships into groups keyed by their behaviour.
   const groupCounts = new Map<string, DieGroup>();
   const addDice = (
     key: string,
@@ -277,10 +255,7 @@ export function enumerateSlotOutcomes(
       for (const wt of WEAPON_TYPES) {
         const count = ship.cannons[wt];
         const splitter = wt === 'antimatter' && antimatterSplitter;
-        // Split antimatter remains one correlated die yielding four separate
-        // 1-damage shots. Every other ordinary die can be capped at the most
-        // damage any current target can retain; equal effective dice then
-        // share one multinomial group.
+        // Split antimatter is one die that gives four 1-damage shots.
         const damage = splitter
           ? WeaponDamage[wt]
           : Math.min(WeaponDamage[wt], effectiveDamageCeiling);
@@ -298,13 +273,9 @@ export function enumerateSlotOutcomes(
     return [{ prob: 1, shots: [], selfDamage: 0 }];
   }
 
-  // Cartesian product of each group's multiset outcomes.
   let outcomes: SlotOutcome[] = [{ prob: 1, shots: [], selfDamage: 0 }];
   for (const group of groups) {
-    // A group's full multiset does not need to be materialized when its
-    // Cartesian product with the accumulated groups already exceeds the cap.
-    // This is particularly important for a single extreme group (for example,
-    // many rift dice), where the old post-expansion check came too late.
+    // Checked before building the list, which could be huge.
     const groupLimit = Math.floor(maxOutcomes / outcomes.length);
     if (groupLimit < 1) return null;
     const expanded = expandGroup(group, groupLimit, abortCheck);

@@ -32,8 +32,7 @@ import {
   type CombatFleetInput,
 } from '@ui/combat-fleets';
 
-// Results recompute automatically shortly after the last edit; the pause keeps
-// rapid quantity and part changes from re-solving on every tap.
+// Waits for a pause in editing.
 const AUTO_SIMULATE_DELAY_MS = 200;
 const combatClient: CombatClient = new BrowserCombatClient();
 let combatRequestVersion = 0;
@@ -62,7 +61,6 @@ function renderFleets() {
       fleetElement.setAttribute('can-remove', 'false');
     }
 
-    // Only the defender (fleet 0) may contain AI ships.
     fleetElement.setAttribute('is-defender', index === 0 ? 'true' : 'false');
     fleetElement.setAttribute('fleet-index', index.toString());
     fleetElement.setAttribute('fleet-count', state.fleets.length.toString());
@@ -91,8 +89,7 @@ function clearAll() {
   renderResults();
 }
 
-// Opens an empty home page as a new history entry, so the Back button returns
-// to the battle that was there.
+// A new history entry, so Back returns to the battle.
 function openEmptyHome() {
   if (window.location.pathname + window.location.hash !== '/') {
     window.history.pushState(null, '', '/');
@@ -101,8 +98,6 @@ function openEmptyHome() {
   clearAll();
 }
 
-// Mirrors the current fleets into the URL hash on every change, so the address
-// bar is a shareable link to the battle being set up.
 function syncBattleUrl() {
   window.history.replaceState(
     null,
@@ -111,8 +106,6 @@ function syncBattleUrl() {
   );
 }
 
-// Loads a shared battle from the URL hash. Returns true if one was loaded.
-// Rendering the answer is left to the auto-simulate pass the load triggers.
 function loadSharedBattle(): boolean {
   const fleets = parseBattleHash(window.location.hash);
   if (!fleets) return false;
@@ -122,8 +115,7 @@ function loadSharedBattle(): boolean {
   return true;
 }
 
-// On the home page the address is the battle, and no hash means an empty one.
-// Editing the hash or going back does not reload the page, so follow it here.
+// Editing the hash or going back does not reload the page.
 function handleLocationChange() {
   handleRouteChange();
   if (window.location.pathname !== '/') return;
@@ -151,9 +143,6 @@ function setCombatStatus(status: 'idle' | 'updating' | 'error') {
   }
 }
 
-// There is no Simulate button: every fleet change re-solves the battle after a
-// short pause. Empty fleets sit out, and at least two populated fleets are
-// required so stale odds never linger next to a half-edited setup.
 function scheduleAutoSimulate() {
   clearTimeout(autoSimulateTimer);
   combatClient.cancel();
@@ -168,8 +157,7 @@ function scheduleAutoSimulate() {
     return;
   }
 
-  // Old odds stay up until new ones replace them. Before the first odds, keep the
-  // empty card in step with the fleets.
+  // Old odds stay up until new ones replace them.
   if (!state.simulationResults) renderResults();
   setCombatStatus('updating');
   autoSimulateTimer = setTimeout(() => {
@@ -177,7 +165,7 @@ function scheduleAutoSimulate() {
   }, AUTO_SIMULATE_DELAY_MS);
 }
 
-// Adding an empty fleet, for example, leaves the battle and its odds the same.
+// Some changes, like adding an empty fleet, leave the battle the same.
 let lastRun: { battle: string; result: CombatRunResult } | undefined;
 
 async function simulate(requestVersion: number) {
@@ -217,8 +205,6 @@ function applySimulationResult(
   const survivorDistribution =
     result.survivorDistribution as ReputationSurvivorDistributionEntry[];
   setSimulationResults({
-    // Engine maps remain keyed by stable fleet IDs. Components translate those
-    // IDs to the current display names only while rendering.
     victoryProbability: result.lastFleetStanding,
     drawProbability: result.drawPercentage,
     expectedSurvivors: result.expectedSurvivors as Record<
@@ -238,8 +224,7 @@ function applySimulationResult(
         automaticWipe:
           state.fleets[0]?.factionId === 'planta' &&
           !isNpcFleet(state.fleets[0]),
-        // Only an Orbital crewed by an Exiles cube fights as a ship, and its
-        // cube is lost with it (Outcasts species sheet).
+        // An Exiles Orbital's cube is lost with it (Outcasts species sheet).
         populationOnDefenderShips: { [ShipType.Orbital]: 1 },
       }
     ),
@@ -275,7 +260,7 @@ function handleRouteChange() {
       aboutContent.hidden = false;
       break;
     default:
-      // Preserve the hash: shared battle links carry their state there.
+      // Shared battles are in the hash.
       window.history.replaceState(null, '', '/' + window.location.hash);
       homeContent.hidden = false;
       aboutContent.hidden = true;
@@ -310,7 +295,6 @@ export function init() {
         if (metaKey || ctrlKey || shiftKey) return;
         event.preventDefault();
         const path = link.getAttribute('href')!;
-        // Pages have plain addresses, so home opens empty.
         if (path === '/') {
           openEmptyHome();
         } else if (path !== window.location.pathname) {
@@ -324,7 +308,6 @@ export function init() {
   onFleetsChanged(syncBattleUrl);
   onFleetsChanged(scheduleAutoSimulate);
 
-  // Without a battle in the URL the app starts empty.
   if (!loadSharedBattle()) {
     renderFleets();
     renderResults();

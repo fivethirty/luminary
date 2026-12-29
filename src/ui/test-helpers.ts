@@ -57,7 +57,6 @@ export function battleLink(...fleets: Partial<CodedFleet>[]): string {
   return `#5${code}`;
 }
 
-/** The ships of a fleet that take part in the battle. */
 export function fieldedShips(fleetIndex: number) {
   return state.fleets[fleetIndex].shipTypes.filter((ship) => ship.quantity > 0);
 }

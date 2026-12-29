@@ -1,7 +1,4 @@
-/**
- * Builds and solves the exact combat graph. BattleModel owns transitions;
- * this module owns policy evaluation, minimax choices, and outcome propagation.
- */
+/** Builds and solves the graph of a battle. BattleModel supplies the moves. */
 import {
   BattleModel,
   ExpandContext,
@@ -19,9 +16,7 @@ export type SolverCaps = {
   maxOutcomesPerSlot: number;
   maxSweeps: number;
   convergence: number;
-  // Wall-clock ceiling for the whole solve. Infinity (the default) never
-  // aborts, so exact analysis is unaffected; interactive callers set a finite
-  // budget so a large solve bails to their fallback instead of stalling.
+  // Limit on the whole solve.
   maxMillis: number;
 };
 
@@ -34,42 +29,31 @@ export const DEFAULT_CAPS: SolverCaps = {
 };
 
 type SolverOptions = {
-  // The fleet whose win event solve() reports. This does not control decisions.
+  // Whose win probability solve() reports. Does not decide who chooses targets.
   perspective: Role;
-  // 'policy' uses DPS/NPC assignments; 'minimax' optimizes selected player fleets.
+  // 'policy' uses Max DPS or NPC targeting. 'minimax' lets player fleets
+  // choose.
   assignments: AssignmentMode;
-  // Defaults to both roles in minimax mode, preserving the full two-sided solve.
+  // Both by default.
   decisionRoles?: readonly Role[];
   caps?: SolverCaps;
-  // Where the battle starts. Defaults to the ships the model was built from.
   start?: WorkingState;
-  // Injectable for deterministic deadline tests and orchestration. Production
-  // callers use Date.now so the deadline remains wall-clock based.
   now?: () => number;
 };
 
-// Forward-pass controls: leave at most this much probability mass circulating
-// in cycles in total, and circulate no cycle for more than this many passes
-// (leftover mass is credited to the defender, matching the engine's round cap).
+// Stop following a cycle once this little probability is left in it, or after
+// this many passes. The rest goes to the defender.
 const FORWARD_RESIDUAL = 1e-12;
 const FORWARD_MAX_STEPS = 20_000;
-// A cyclic component without minimax decisions up to this many states is
-// solved exactly as a linear system; larger ones, and any component holding a
-// decision node, are swept. Elimination is O(size^3), so this bounds its cost.
+// Cycles up to this size without decisions are solved as a linear system, which
+// takes O(size^3). The rest are swept.
 const EXACT_COMPONENT_LIMIT = 256;
-// A pivot below this magnitude means the component keeps (almost) all of its
-// mass forever, or the system is too ill-conditioned to trust; such a
-// component is swept instead, which reproduces the least-fixed-point value.
+// Below this, the system cannot be trusted and is swept instead.
 const EXACT_PIVOT_EPSILON = 1e-9;
-// Decision options whose values lie within this distance of the best value
-// are ties, broken toward the lowest option index. Value iteration leaves
-// residuals of about the convergence threshold, so a strict comparison would
-// let those residuals pick between equally optimal lines.
+// Values this close are ties, which go to the first option. Otherwise rounding
+// would decide.
 const DECISION_TIE_EPSILON = 1e-9;
-// Long loops check elapsed time in proportion to their cheap inner work. More
-// expensive state expansions have their own finer-grained abort callback.
 const DEADLINE_CHECK_INTERVAL = 256;
-// Node role / terminal tags stored in the flat graph arrays.
 const ROLE_NONE = 0;
 const ROLE_A = 1;
 const ROLE_D = 2;
@@ -82,8 +66,7 @@ const TERMINAL_TAGS: readonly Terminal[] = [
 
 type TerminalInfo = { outcome: Terminal; hpA: number[]; hpB: number[] };
 
-// Append-only typed buffers so the graph is stored in CSR-style arrays rather
-// than one object per node and edge. `data` is only valid up to `length`.
+// Grows as needed. `data` is only valid up to `length`.
 class Int32Buffer {
   data = new Int32Array(1024);
   length = 0;
@@ -112,10 +95,7 @@ class Float64Buffer {
 
 type TerminalMass = { absorbed: Float64Array; residual: number };
 
-// Strongly connected components of the state graph. Component c holds
-// nodes[start[c] .. start[c + 1]), and components are listed successors first
-// (see componentOrder). `cyclic` marks components that contain a cycle: more
-// than one state, or one state with a self-loop.
+// Component c is nodes[start[c] .. start[c + 1]), with successors listed first.
 type ComponentOrder = {
   nodes: Int32Array;
   start: Int32Array;
@@ -142,16 +122,13 @@ export type TerminalDistributionResult = {
   ok: boolean;
   reason?: string;
   entries: TerminalDistributionEntry[];
-  // Mass that never terminates. It belongs to the defender, matching the
-  // engine's round cap.
+  // Battles that never end, which go to the defender.
   residual: number;
   states: number;
 };
 
-// Gaussian elimination with partial pivoting on a dense row-major `size` x
-// `size` matrix; the solution replaces `rhs`. Returns false when a pivot is
-// below EXACT_PIVOT_EPSILON, in which case both arrays are left partially
-// reduced and must be discarded.
+// Gaussian elimination. The solution replaces `rhs`. If it returns false,
+// discard both arrays.
 function solveLinearSystem(
   matrix: Float64Array,
   rhs: Float64Array,
@@ -197,24 +174,11 @@ function solveLinearSystem(
 }
 
 /**
- * Computes the exact probability that the selected perspective wins, by
- * building the reachable state graph and running value iteration to the least
- * fixed point. With policy assignments all choices use heuristics. With minimax
- * assignments selected non-NPC sides are decision nodes: attacker assignments
- * maximize and defender assignments minimize the queried reach objective.
- *
- * Role formulations (both solved by LFP from 0):
- *  - attacker: V = P(reach AttackerWins), decisions take max, W = V.
- *  - defender: V = P(reach AttackerWins ∪ Draw), decisions take min, W = 1 − V.
- * Non-terminating mass converges to 0, correctly crediting the defender.
- *
- * solveTerminalDistribution() additionally pushes probability mass forward
- * through the graph under the solved policy, yielding the probability of every
- * way the battle can end — the exact replacement for a Monte Carlo run.
- *
- * Graph storage is flat: node i owns edges [nodeEdgeStart[i], nodeEdgeEnd[i])
- * and edge e owns option nodes [edgeOptionStart[e], edgeOptionStart[e + 1]).
- * States are keyed by BattleModel's packed numeric codes.
+ * Finds the odds by working back from how battles end. From the attacker's
+ * perspective V is the chance it wins. From the defender's, V is the chance it
+ * does not. The attacker always maximizes V and the defender minimizes it. Node
+ * i owns edges nodeEdgeStart[i] to nodeEdgeEnd[i], and edge e owns options
+ * edgeOptionStart[e] to edgeOptionStart[e + 1].
  */
 export class WinProbabilitySolver {
   private readonly ctx: ExpandContext;
@@ -237,13 +201,11 @@ export class WinProbabilitySolver {
   private initialIndex = -1;
   private solved: SolveResult | null = null;
   private terminalDistribution: TerminalDistributionResult | null = null;
-  // Absolute time (ms) the solve must finish by; set in solve().
   private deadline = Infinity;
   private components: ComponentOrder | null = null;
-  // Scratch map from node index to position inside the component being solved
-  // exactly (-1 outside it); allocated once per solve.
+  // Node index to position in the component being solved, or -1.
   private componentLocal: Int32Array = new Int32Array(0);
-  // Counts cheap inner work, so the clock is read in proportion to it.
+  // Counts work, so the clock is not read every time.
   private work = 0;
   private nextCheck = DEADLINE_CHECK_INTERVAL;
 
@@ -266,7 +228,6 @@ export class WinProbabilitySolver {
     this.edgeOptionStart.push(0);
   }
 
-  // Reach-set membership per role (fact 10).
   private target(outcome: Terminal): number {
     if (this.perspective === 'A') {
       return outcome === 'AttackerWins' ? 1 : 0;
@@ -304,7 +265,6 @@ export class WinProbabilitySolver {
     return this.solved;
   }
 
-  // Runs one stage of the solve, turning an abort into its reason.
   private attempt<T>(
     stage: () => T
   ): { ok: true; value: T } | { ok: false; reason: string } {
@@ -316,7 +276,6 @@ export class WinProbabilitySolver {
     }
   }
 
-  // Every way the battle can end, with its probability, under the solved policy.
   solveTerminalDistribution(): TerminalDistributionResult {
     this.terminalDistribution ??= this.computeTerminalDistribution();
     return this.terminalDistribution;
@@ -376,8 +335,8 @@ export class WinProbabilitySolver {
   }
 
   private buildGraph(): void {
-    // A state gets its node, and its one place on the stack, when it is first
-    // reached, so edges can point at it before it is expanded.
+    // Numbered when first reached, so edges can point at it before it is
+    // expanded.
     const stack: { state: WorkingState; idx: number }[] = [];
     const indexOfState = (state: WorkingState): number => {
       const code = this.model.canonicalCode(state);
@@ -389,8 +348,6 @@ export class WinProbabilitySolver {
       }
       return idx;
     };
-    // Terminals are nodes too, keyed by outcome + HP vectors so survivors can
-    // be read off after the forward pass.
     const indexOf = (option: Successor): number => {
       if ('state' in option) return indexOfState(option.state);
       const { terminal: outcome, hpA, hpB } = option;
@@ -408,8 +365,7 @@ export class WinProbabilitySolver {
 
     while (stack.length > 0) {
       const { state, idx } = stack.pop()!;
-      // Expansion cost varies enormously by state, so check every state and
-      // let BattleModel share this deadline inside its expensive work.
+      // Some states are slow to expand, so check the time at each one.
       this.checkDeadline();
       const exp = this.model.expand(state, this.ctx);
       if (exp.kind === 'terminal') {
@@ -423,9 +379,8 @@ export class WinProbabilitySolver {
       for (const { prob, options } of exp.edges) {
         this.checkDeadline();
         if (exp.decisionRole === null) {
-          // Dice outcomes that land in the same successor are one edge with
-          // summed probability. Decision nodes keep every outcome because the
-          // solved policy compares their option lists.
+          // Results that lead to the same state become one edge. Decisions keep
+          // them apart to compare their options.
           const successor = indexOf(options[0]);
           const existing = this.findEdge(firstEdge, successor);
           if (existing !== -1) {
@@ -452,7 +407,7 @@ export class WinProbabilitySolver {
     }
   }
 
-  // The chance edge at or after `from` that leads to `successor`, or -1.
+  // -1 if there is none.
   private findEdge(from: number, successor: number): number {
     for (let e = from; e < this.edgeProb.length; e++) {
       if (this.optionNode.data[this.edgeOptionStart.data[e]] === successor) {
@@ -462,25 +417,18 @@ export class WinProbabilitySolver {
     return -1;
   }
 
-  // Strongly connected components of the state graph, in Tarjan emission
-  // order: a component is emitted only after every component reachable from
-  // it, so the order is a reverse topological order of the condensation.
-  // Without healing, the only cycles are rounds in which nothing changes
-  // (every shot misses), so nearly every component is a single state.
+  // Tarjan's algorithm, which lists each component after everything it leads
+  // to.
   private componentOrder(): ComponentOrder {
     if (this.components) return this.components;
     const n = this.nodeCount;
-    // Successor lists straight from the flat graph: node v's options occupy
-    // optionNode[optionStart[edgeStart[v]] .. optionStart[edgeEnd[v]]) because
-    // edges and their options are appended contiguously per node. Every option
-    // of every outcome is a dependency, even the ones the solved policy will
-    // not take. A terminal has edgeStart === edgeEnd, so its range is empty.
+    // Includes options the policy will not take.
     const edgeStart = this.nodeEdgeStart.data;
     const edgeEnd = this.nodeEdgeEnd.data;
     const optionStart = this.edgeOptionStart.data;
     const succ = this.optionNode.data;
 
-    // Iterative Tarjan: the graph is far too deep for recursion.
+    // The graph is too deep for recursion.
     const index = new Int32Array(n).fill(-1);
     const low = new Int32Array(n);
     const onStack = new Uint8Array(n);
@@ -555,8 +503,6 @@ export class WinProbabilitySolver {
     return this.components;
   }
 
-  // Current value of non-terminal state i from its successors' values. Counts
-  // the outcomes and options it visited as work.
   private nodeValue(i: number): number {
     const values = this.values;
     const edgeStart = this.nodeEdgeStart.data[i];
@@ -586,15 +532,8 @@ export class WinProbabilitySolver {
     return v;
   }
 
-  // Solves the reach values component by component, successors first, so an
-  // acyclic state is final after one evaluation. A cyclic component (healing,
-  // or rounds where every shot misses) without decision nodes is solved
-  // exactly as a linear system when it is small enough; otherwise it is
-  // swept with Gauss-Seidel over its own states until its estimated remaining
-  // error is inside the convergence threshold, or, at the sweep cap, until
-  // the last sweep moved less than the threshold (the documented acceptance
-  // rule). Returns the most sweeps any component needed; an exactly solved
-  // component counts as one.
+  // Solves components successors first, so a state outside a cycle is final
+  // after one pass. Returns the most sweeps any component needed.
   private iterate(): number {
     const n = this.nodeCount;
     this.values = new Float64Array(n);
@@ -635,11 +574,8 @@ export class WinProbabilitySolver {
           if (delta > maxDelta) maxDelta = delta;
           values[i] = v;
         }
-        // Sweeps on a slow cycle shrink by a near-constant ratio r, which
-        // leaves about r / (1 - r) times the last delta still to converge.
-        // That estimate, not only the last delta, must be inside the
-        // threshold; capping it lets floating-point noise that no longer
-        // shrinks still count as converged.
+        // Slow cycles shrink by a near-constant ratio r, leaving about r / (1 -
+        // r) times the last change. Stop when that is small too.
         const ratio = maxDelta / prevDelta;
         prevDelta = maxDelta;
         lastDelta = maxDelta;
@@ -650,9 +586,7 @@ export class WinProbabilitySolver {
           break;
         }
       }
-      // The estimated-error stop is stricter than the documented rule. At the
-      // cap, a sweep that moved less than the threshold is still accepted so
-      // no input the whole-graph sweep solved is rejected here.
+      // At the limit, accept a small last change.
       if (!converged && lastDelta < this.caps.convergence) {
         converged = true;
         sweeps = this.caps.maxSweeps;
@@ -665,13 +599,8 @@ export class WinProbabilitySolver {
     return sweeps;
   }
 
-  // Solves one cyclic, decision-free component exactly. Its reach values obey
-  // v = P v + c, where P holds the outcome probabilities that stay inside the
-  // component and c the probability mass flowing to successors outside it
-  // (already final, since components are solved successors first), so
-  // (I - P) v = c is a small dense linear system. Returns false, leaving the
-  // values untouched, when the component holds a decision node or the system
-  // is singular or too ill-conditioned; the caller then sweeps it instead.
+  // Solves v = P v + c for one cycle without decisions. Returns false, changing
+  // nothing, if it cannot be trusted.
   private solveComponentExactly(
     order: Int32Array,
     from: number,
@@ -716,12 +645,7 @@ export class WinProbabilitySolver {
     return true;
   }
 
-  // Picks the option the solved policy takes at a decision edge whose options
-  // occupy [from, to) of optionNode: the lowest option index whose value is
-  // within DECISION_TIE_EPSILON of the best. Any tie-broken choice has the
-  // same win value up to that tolerance, though survivor mixes can differ
-  // between equally-optimal lines, so the choice must not depend on which
-  // option carries the smaller iteration residual.
+  // The first option within DECISION_TIE_EPSILON of the best.
   private chooseOption(from: number, to: number, decisionRole: Role): number {
     const optionNode = this.optionNode.data;
     const isMax = decisionRole === 'A';
@@ -739,8 +663,6 @@ export class WinProbabilitySolver {
     return optionNode[from];
   }
 
-  // Moves mass sitting on one state to its successors under the solved policy
-  // (or into `absorbed` at a terminal).
   private pushMass(
     i: number,
     m: number,
@@ -767,12 +689,8 @@ export class WinProbabilitySolver {
     this.addWork(1 + (end - edgeStart));
   }
 
-  // Pushes mass through the components in topological order, so an acyclic
-  // state is pushed once, after all of its mass has arrived. A cyclic
-  // component circulates its mass in passes until at most its share of
-  // FORWARD_RESIDUAL is still in flight or FORWARD_MAX_STEPS passes have run;
-  // what is left never terminates and stays out of `absorbed`, so it lands in
-  // the residual the caller credits to the defender.
+  // Follows the probability through the graph. What is left in a cycle at the
+  // limit is not in `absorbed`, so it goes to the defender.
   private propagateTerminalMass(): TerminalMass {
     this.checkDeadline();
     const { nodes: order, start, cyclic, count } = this.componentOrder();
@@ -795,8 +713,8 @@ export class WinProbabilitySolver {
         this.pushMass(i, m, mass, absorbed);
         continue;
       }
-      // Discovery order follows the cycle's edges, so one pass carries mass
-      // all the way round and only the closing edge waits for the next pass.
+      // In this order, one pass carries probability all the way round the
+      // cycle.
       for (let step = 1; step <= FORWARD_MAX_STEPS; step++) {
         for (let k = to - 1; k >= from; k--) {
           const i = order[k];

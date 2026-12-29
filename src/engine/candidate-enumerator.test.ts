@@ -11,8 +11,7 @@ const hit = (damage: number, computers = 0): Shot => ({
 
 describe('enumerateCandidates', () => {
   test('deduplicates permutations of identical shots on identical ships', () => {
-    // Two identical 1-damage hits vs two identical 1-HP ships. The distinct
-    // outcomes are "both on one ship" and "one each" — not four.
+    // Both hits on one ship, or one each.
     const ships = [
       new Ship(ShipType.Interceptor),
       new Ship(ShipType.Interceptor),
@@ -28,22 +27,19 @@ describe('enumerateCandidates', () => {
   });
 
   test('only assigns shots to ships they can hit', () => {
-    // roll 2 + 4 computers = 6, which clears a 0-shield ship (6 >= 6) but not a
-    // 1-shield ship (2 + 4 - 1 = 5 < 6), and it is not a natural 6.
+    // 6 to hit: 2 + 4 is enough against no shield, but not against 1.
     const shielded = new Ship(ShipType.Interceptor, { shields: 1 });
     const unshielded = new Ship(ShipType.Interceptor, { shields: 0 });
     const shot: Shot = { roll: 2, computers: 4, damage: 1 };
 
     const candidates = enumerateCandidates([shot], [shielded, unshielded]);
     expect(candidates).not.toBeNull();
-    // Exactly one outcome: the shot lands on the unshielded ship.
     expect(candidates!.length).toBe(1);
     expect(candidates![0].damageAssignments).toEqual([0, 1]);
   });
 
   test('collapses overkill onto a low-HP ship to a single state', () => {
-    // A 4-damage shot and a 1-damage shot vs one 1-HP ship: assigning either
-    // (or both) leaves the ship dead, one state.
+    // Either shot leaves the ship dead.
     const ship = new Ship(ShipType.Interceptor); // 1 HP
     const candidates = enumerateCandidates([hit(4), hit(1)], [ship]);
     expect(candidates).not.toBeNull();
@@ -51,11 +47,8 @@ describe('enumerateCandidates', () => {
   });
 
   test('same-config ships at different HP keep every distinct outcome', () => {
-    // Two identical cruisers at 3 HP and 2 HP facing two 1-damage hits. The
-    // distinct results are {1,2} (both on the healthy ship, or one each) and
-    // {0,3} (both on the damaged ship, a kill). Partial-state pruning must key
-    // on resulting HP: keying on applied damage conflated the two ships after
-    // one hit and dropped the kill, and only for one roster order.
+    // The results are {1,2} and {0,3}. Tracking damage dealt instead of HP left
+    // once lost the second.
     const cruiser = (hp: number): Ship => {
       const ship = new Ship(ShipType.Cruiser, { hull: 2, cannons: { ion: 1 } });
       ship.takeDamage(ship.maxHP() - hp);
@@ -94,7 +87,6 @@ describe('enumerateCandidates', () => {
   });
 
   test('returns null when the candidate limit is exceeded', () => {
-    // Many distinct-config ships × several shots blows past a tiny cap.
     const ships = Array.from(
       { length: 6 },
       (_, i) => new Ship(ShipType.Interceptor, { hull: i })
@@ -128,7 +120,6 @@ describe('enumerateCandidates', () => {
     const interceptor = new Ship(ShipType.Interceptor); // 1 HP
     const candidates = enumerateCandidates([hit(1)], [cruiser, interceptor]);
     expect(candidates).not.toBeNull();
-    // One shot, two different targets it can hit → two outcomes.
     expect(candidates!.length).toBe(2);
   });
 });

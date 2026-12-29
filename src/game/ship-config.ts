@@ -34,7 +34,6 @@ export function normalizeShipConfig(
   };
 }
 
-/** Deep-clones the nested weapon maps while preserving omitted config fields. */
 export function cloneShipConfig<T extends Partial<ShipConfig>>(config: T): T {
   const clone = { ...config };
   if (config.cannons) clone.cannons = { ...config.cannons };
@@ -42,7 +41,7 @@ export function cloneShipConfig<T extends Partial<ShipConfig>>(config: T): T {
   return clone;
 }
 
-/** Compares combat behavior, treating omitted numeric values as zero. */
+/** Omitted numbers count as zero. */
 export function shipConfigsEqual(
   a: Partial<ShipConfig>,
   b: Partial<ShipConfig>

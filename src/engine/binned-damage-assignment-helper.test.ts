@@ -352,9 +352,8 @@ describe('BinnedDamageAssignment', () => {
     });
 
     test('ignores dice that cannot hit any target', () => {
-      // The battle loop forwards a die that missed every ship when the
-      // shooter's computers beat the target fleet's lowest shield. The plan
-      // must depend on the landed hits only, as the exact model passes.
+      // The battle loop can include dice that missed every ship. They must not
+      // change the plan.
       const targets = () => [
         ...Array.from(
           { length: 4 },

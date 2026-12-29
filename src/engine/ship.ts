@@ -30,8 +30,6 @@ const npcTypes: ShipType[] = [
   ShipType.GCDS,
 ];
 
-// A player-controlled ship type (anything that isn't an AI/NPC hull). AI fleets
-// always use the NPC damage planner, so their targeting is not player-selectable.
 export function isPlayerShipType(type: ShipType): boolean {
   return !npcTypes.includes(type);
 }
@@ -119,9 +117,7 @@ export class Ship {
     return isPlayerShipType(this.type);
   }
 
-  // Deep copy for playout simulations. Preserves the injected dice roller so
-  // deterministic tests stay deterministic, and copies the private damage so
-  // the clone starts from the same HP as the original.
+  // Keeps the dice roller and the damage.
   clone(): Ship {
     const copy = new Ship(
       this.type,
@@ -141,10 +137,7 @@ export class Ship {
     return copy;
   }
 
-  // Stable identity of this ship's combat-relevant configuration. Two ships
-  // with the same key are interchangeable for damage-assignment purposes, so
-  // it keys candidate-state dedup and the solver's canonical state key. Excludes
-  // current damage (that is state, not configuration).
+  // Ships with the same key are interchangeable. Leaves out damage.
   configKey(): string {
     if (this.cachedConfigKey === undefined) {
       this.cachedConfigKey = [
