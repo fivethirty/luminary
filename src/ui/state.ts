@@ -80,8 +80,8 @@ export interface SimulationResults {
   materialLosses: Record<string, FleetMaterialLossSummary>;
   populationBombardment: PopulationBombardmentResult;
   reputationDraws: ReputationDrawDistributionResult;
-  /** Set when the battle was too complex to solve the way its fleets asked. */
-  fallbackNote: string | null;
+  /** How the odds were worked out, in a sentence or two. */
+  methodNote: string;
 }
 
 interface State {
