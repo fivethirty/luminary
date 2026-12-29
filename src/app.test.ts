@@ -20,7 +20,7 @@ import indexHtml from './index.html' with { type: 'text' };
 import { Ship, ShipType } from '@calc/ship';
 import { Fleet } from '@calc/fleet';
 import { DamageType } from './constants';
-import { getStartingShipConfig } from '@ui/ship-presets';
+import { getStartingShipConfig } from '@game/ship-presets';
 import { InlineCombatClient, type CombatClient } from '@ui/combat-client';
 import type { CombatFleetInput } from '@ui/combat-fleets';
 import type { CombatRunResult } from '@calc/combat-runner';

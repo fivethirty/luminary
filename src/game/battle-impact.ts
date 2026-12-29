@@ -1,6 +1,18 @@
 import { ShipType } from '@calc/ship';
-import type { FactionId } from '@ui/fleet-metadata';
-import type { FleetState, SurvivorDistributionEntry } from '@ui/state';
+import type { FactionId } from '@game/factions';
+
+/** What the costs need to know about a fleet. */
+interface ImpactFleet {
+  id: string;
+  factionId?: FactionId;
+  shipTypes: readonly { type: ShipType; quantity: number }[];
+}
+
+/** One way the battle can end: each fleet's surviving ships, by fleet id. */
+export interface SurvivorDistributionEntry {
+  probability: number;
+  survivors: Record<string, Record<string, number>>;
+}
 
 const STANDARD_SHIP_RESOURCE_COSTS: Readonly<
   Partial<Record<ShipType, number>>
@@ -77,7 +89,7 @@ export interface FleetMaterialLossSummary {
  * presenting their combat strength as zero resources.
  */
 export function calculateMaterialLosses(
-  fleets: readonly FleetState[],
+  fleets: readonly ImpactFleet[],
   survivorDistribution: readonly SurvivorDistributionEntry[],
   options: MaterialLossOptions = {
     factionCostOverrides: FACTION_SHIP_RESOURCE_COST_OVERRIDES,
@@ -190,7 +202,7 @@ export type ReputationDrawDistributionResult =
  * battles", so a fleet that fought an earlier battle keeps it.
  */
 export function calculateReputationDrawDistributions(
-  fleets: readonly FleetState[],
+  fleets: readonly ImpactFleet[],
   survivorDistribution: readonly ReputationSurvivorDistributionEntry[]
 ): ReputationDrawDistributionResult {
   const outcomes = positiveProbabilityOutcomes(survivorDistribution);
@@ -246,7 +258,7 @@ export function calculateReputationDrawDistributions(
 }
 
 function costsForFleet(
-  fleet: FleetState,
+  fleet: ImpactFleet,
   overrides: FactionShipResourceCostOverrides | undefined
 ): ShipResourceCosts {
   const factionOverrides = fleet.factionId
@@ -258,7 +270,7 @@ function costsForFleet(
   };
 }
 
-function shipCounts(fleet: FleetState): Map<ShipType, number> {
+function shipCounts(fleet: ImpactFleet): Map<ShipType, number> {
   const counts = new Map<ShipType, number>();
   for (const shipType of fleet.shipTypes) {
     const quantity = nonNegativeFinite(shipType.quantity);

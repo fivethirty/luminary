@@ -26,7 +26,7 @@ import {
   SHIP_NAMES,
   SHIP_QUANTITY_LIMITS,
   type ShipDropdownOption,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 
 const SHIP_TILE_IMAGES: Partial<Record<ShipDropdownOption, string>> = {
   ancient: ancientTileImage,

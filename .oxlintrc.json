@@ -15,6 +15,18 @@
       "env": {
         "serviceworker": true
       }
+    },
+    {
+      "files": ["src/engine/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"] }]
+      }
+    },
+    {
+      "files": ["src/game/**"],
+      "rules": {
+        "no-restricted-imports": ["error", { "patterns": ["@ui/*", "**/ui/**"] }]
+      }
     }
   ]
 }

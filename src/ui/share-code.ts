@@ -1,13 +1,13 @@
-import { ANCIENTS, type FactionId } from '@ui/fleet-metadata';
+import { ANCIENTS, type FactionId } from '@game/factions';
 import {
   createStartingBlueprint,
   isBlueprintShipType,
   type ShipBlueprint,
-} from '@ui/ship-parts';
+} from '@game/ship-parts';
 import {
   getStartingShipConfig,
   type ShipDropdownOption,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 import type { PlannerType } from '@ui/state';
 
 // Packs a battle into a short URL-safe code (share version 5). Fields are

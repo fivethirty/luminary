@@ -21,7 +21,7 @@ import {
   calculateMaterialLosses,
   calculateReputationDrawDistributions,
   type ReputationSurvivorDistributionEntry,
-} from '@ui/battle-impact';
+} from '@game/battle-impact';
 import {
   BrowserCombatClient,
   isCombatCancelledError,

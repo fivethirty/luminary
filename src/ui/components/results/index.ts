@@ -12,7 +12,7 @@ import {
   formatCompactFleetComposition,
   survivorsInFleetOrder,
 } from '@ui/fleet-composition';
-import { isNpcComposition } from '@ui/fleet-rules';
+import { isNpcComposition } from '@game/fleet-rules';
 import { MAX_POPULATION_DAMAGE_BUCKET } from '@calc/population-bombardment';
 
 export class ResultsElement extends HTMLElement {

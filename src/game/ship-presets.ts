@@ -1,5 +1,5 @@
 import { ShipType, type ShipConfig } from '@calc/ship';
-import { cloneShipConfig, shipConfigsEqual } from '@ui/ship-config';
+import { cloneShipConfig, shipConfigsEqual } from '@game/ship-config';
 
 export type ShipDropdownOption =
   | 'interceptor'

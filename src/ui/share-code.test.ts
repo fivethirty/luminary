@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { ANCIENTS, FACTIONS, type FactionId } from './fleet-metadata';
+import { ANCIENTS, FACTIONS, type FactionId } from '@game/factions';
 import {
   CODE_FACTIONS,
   CODE_PARTS,
@@ -12,12 +12,12 @@ import {
   createStartingBlueprint,
   SHIP_PARTS,
   type BlueprintShipType,
-} from './ship-parts';
+} from '@game/ship-parts';
 import {
   getStartingShipConfig,
   SHIP_NAMES,
   type ShipDropdownOption,
-} from './ship-presets';
+} from '@game/ship-presets';
 
 const BATTLE: CodedFleet[] = [
   {
