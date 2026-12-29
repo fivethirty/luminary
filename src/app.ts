@@ -177,14 +177,21 @@ function scheduleAutoSimulate() {
   }, AUTO_SIMULATE_DELAY_MS);
 }
 
+// Adding an empty fleet, for example, leaves the battle and its odds the same.
+let lastRun: { battle: string; result: CombatRunResult } | undefined;
+
 async function simulate(requestVersion: number) {
   updateFleetNames();
   const fleetInputs = snapshotCombatFleets(state.fleets);
 
   try {
-    const result = await combatClient.run(fleetInputs);
-    if (requestVersion !== combatRequestVersion) return;
-    applySimulationResult(result, fleetInputs);
+    const battle = JSON.stringify(fleetInputs);
+    if (lastRun?.battle !== battle) {
+      const result = await combatClient.run(fleetInputs);
+      if (requestVersion !== combatRequestVersion) return;
+      lastRun = { battle, result };
+    }
+    applySimulationResult(lastRun.result, fleetInputs);
     renderResults();
     setCombatStatus('idle');
   } catch (error) {
