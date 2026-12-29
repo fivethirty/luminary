@@ -59,15 +59,7 @@ export class ResultsElement extends HTMLElement {
 
     for (const fleet of state.fleets) {
       list.appendChild(this.createOddsItem(fleet.id, '–'));
-      const ships = fleet.shipTypes
-        .filter((ship) => ship.quantity > 0)
-        .map((ship): [string, string] => [ship.type, '–']);
-      grid.appendChild(
-        this.createSurvivorCard(
-          fleet.id,
-          ships.length > 0 ? ships : [['–', '']]
-        )
-      );
+      grid.appendChild(this.createSurvivorCard(fleet.id));
     }
   }
 
@@ -160,8 +152,13 @@ export class ResultsElement extends HTMLElement {
     list.innerHTML = '';
 
     const outcomes = this.orderedByFleet(results.victoryProbability);
-    outcomes.push(['Draw', results.drawProbability]);
+    if (results.drawProbability > 0) {
+      outcomes.push(['Draw', results.drawProbability]);
+    }
     for (const [fleetKey, probability] of outcomes) {
+      list.appendChild(
+        this.createOddsItem(fleetKey, `${(probability * 100).toFixed(1)}%`)
+      );
       if (probability <= 0) continue;
 
       const segment = document.createElement('i');
@@ -171,9 +168,6 @@ export class ResultsElement extends HTMLElement {
       this.applyResultColor(segment, fleetKey);
 
       bar.appendChild(segment);
-      list.appendChild(
-        this.createOddsItem(fleetKey, `${(probability * 100).toFixed(1)}%`)
-      );
     }
   }
 
@@ -397,34 +391,13 @@ export class ResultsElement extends HTMLElement {
   }
 
   private renderSurvivors(results: SimulationResults) {
-    const survivorsSection = this.querySelector(
-      '#survivors-section'
-    ) as HTMLElement;
     const grid = this.querySelector('#survivors-grid')!;
     grid.innerHTML = '';
-
-    let hasSurvivors = false;
-
     for (const [fleetKey, survivors] of this.orderedByFleet(
       results.expectedSurvivors
     )) {
-      const survivorEntries = survivorsInFleetOrder(
-        state.fleets[this.fleetIndex(fleetKey)],
-        survivors as Record<string, number>
-      );
-
-      if (survivorEntries.length > 0) {
-        hasSurvivors = true;
-        grid.appendChild(
-          this.createSurvivorCard(
-            fleetKey,
-            survivorEntries.map(([type, count]) => [type, count.toFixed(1)])
-          )
-        );
-      }
+      grid.appendChild(this.createSurvivorCard(fleetKey, survivors));
     }
-
-    survivorsSection.style.display = hasSurvivors ? 'block' : 'none';
   }
 
   // Orders entries by the fleets' on-screen order (defender is fleet 0, so it
@@ -526,10 +499,22 @@ export class ResultsElement extends HTMLElement {
     return row;
   }
 
+  // A fleet with no survivors to show lists its ships with dashes instead.
   private createSurvivorCard(
     fleetKey: string,
-    survivors: [string, string][]
+    survivors: Record<string, number> = {}
   ): HTMLElement {
+    const fleet = state.fleets[this.fleetIndex(fleetKey)];
+    let rows = survivorsInFleetOrder(fleet, survivors).map(
+      ([type, count]): [string, string] => [type, count.toFixed(1)]
+    );
+    if (rows.length === 0) {
+      rows = fleet.shipTypes
+        .filter((ship) => ship.quantity > 0)
+        .map((ship) => [ship.type, '–']);
+    }
+    if (rows.length === 0) rows = [['–', '']];
+
     const card = document.createElement('div');
     card.className = 'survivor-fleet-card ui-panel';
     this.applyResultColor(card, fleetKey);
@@ -544,7 +529,7 @@ export class ResultsElement extends HTMLElement {
     const tbody = document.createElement('tbody');
     tbody.className = 'survivor-ships-tbody';
 
-    survivors.forEach(([type, count]) => {
+    rows.forEach(([type, count]) => {
       const row = document.createElement('tr');
 
       const typeCell = document.createElement('td');
