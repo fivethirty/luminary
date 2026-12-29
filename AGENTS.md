@@ -4,7 +4,9 @@
 
 - If `bun` is not on `PATH`, prefix commands with `mise exec --`.
 - While iterating, run the narrowest test: `bun run test:solver` for the exact solver,
-  `bun run test:engine` for other engine work, or the nearest component test for UI.
+  `bun run test:engine` for other engine work, or `bun test src/app.test.ts` for UI.
+- `app.test.ts` runs the built app in a real browser, which is slower. Test logic that needs no page
+  in its own module instead.
 - Before finishing, run `bun run lint:fix`, `bun run format`, then `bun run check`.
 - Do not commit benchmark output.
 

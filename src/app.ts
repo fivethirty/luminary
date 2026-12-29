@@ -1,8 +1,6 @@
 import type { CombatRunResult } from '@calc/combat-runner';
 import { calculatePopulationBombardment } from '@calc/population-bombardment';
-import type { Fleet } from '@calc/fleet';
 import { ShipType } from '@calc/ship';
-import { DamageType } from 'src/constants';
 import '@ui/components/fleet';
 import type { FleetElement } from '@ui/components/fleet';
 import '@ui/components/results';
@@ -15,6 +13,7 @@ import {
   replaceFleets,
   setSimulationResults,
 } from '@ui/state';
+import { methodNote } from '@ui/method-note';
 import { encodeBattleHash, parseBattleHash } from '@ui/share';
 import { deriveFleetNames, MAX_FLEETS } from '@ui/fleet-metadata';
 import {
@@ -36,13 +35,8 @@ import {
 // Results recompute automatically shortly after the last edit; the pause keeps
 // rapid quantity and part changes from re-solving on every tap.
 const AUTO_SIMULATE_DELAY_MS = 200;
-let combatClient: CombatClient | undefined;
+const combatClient: CombatClient = new BrowserCombatClient();
 let combatRequestVersion = 0;
-let combatClientFactory: () => CombatClient = () => new BrowserCombatClient();
-
-function setCombatClientFactoryForTests(factory?: () => CombatClient) {
-  combatClientFactory = factory ?? (() => new BrowserCombatClient());
-}
 
 function renderFleets() {
   const fleetsContainer = document.getElementById('fleets');
@@ -162,7 +156,7 @@ function setCombatStatus(status: 'idle' | 'updating' | 'error') {
 // required so stale odds never linger next to a half-edited setup.
 function scheduleAutoSimulate() {
   clearTimeout(autoSimulateTimer);
-  combatClient?.cancel();
+  combatClient.cancel();
   const requestVersion = ++combatRequestVersion;
   updateFleetNames();
   const ready = state.fleets.filter(fleetHasShips).length >= 2;
@@ -188,7 +182,7 @@ async function simulate(requestVersion: number) {
   const fleetInputs = snapshotCombatFleets(state.fleets);
 
   try {
-    const result = await combatClient!.run(fleetInputs);
+    const result = await combatClient.run(fleetInputs);
     if (requestVersion !== combatRequestVersion) return;
     applySimulationResult(result, fleetInputs);
     renderResults();
@@ -205,41 +199,6 @@ async function simulate(requestVersion: number) {
     renderResults();
     setCombatStatus('error');
   }
-}
-
-const TARGETING_NAMES: Record<DamageType, string> = {
-  [DamageType.OPTIMAL]: 'Optimal',
-  [DamageType.DPS]: 'Max DPS removal',
-  [DamageType.NPC]: 'NPC',
-};
-
-// Says how the odds were worked out, and what had to give if the battle was too
-// complex to solve the way its fleets asked.
-function methodNote(
-  result: CombatRunResult,
-  engineFleets: readonly Fleet[]
-): string {
-  const asked = engineFleets.map((fleet) => fleet.getDamageType());
-  const used = asked.map((type) =>
-    type === DamageType.OPTIMAL && result.tier !== 'exact-optimal'
-      ? DamageType.DPS
-      : type
-  );
-  const targeting = (Object.keys(TARGETING_NAMES) as DamageType[])
-    .filter((type) => used.includes(type))
-    .map((type) => TARGETING_NAMES[type])
-    .join(' and ');
-
-  if (result.method === 'monte-carlo') {
-    const count = result.iterations ?? 0;
-    const battles = `${count.toLocaleString('en-US')} simulated ${count === 1 ? 'battle' : 'battles'}`;
-    const seconds = (result.timeTaken / 1000).toFixed(1);
-    return `Estimated from ${battles} in ${seconds} seconds, using ${targeting} targeting. Too complex to solve exactly.`;
-  }
-  const note = `Exact odds, using ${targeting} targeting.`;
-  return asked.includes(DamageType.OPTIMAL) && result.tier !== 'exact-optimal'
-    ? `${note} Too complex for Optimal.`
-    : note;
 }
 
 function applySimulationResult(
@@ -324,33 +283,22 @@ function handleRouteChange() {
   });
 }
 
-let disposeInit: (() => void) | undefined;
-
-function init(): () => void {
-  disposeInit?.();
-  combatClient = combatClientFactory();
-  combatRequestVersion++;
+export function init() {
   setCombatStatus('idle');
-  const cleanups: Array<() => void> = [];
-  const listen = (
-    target: EventTarget,
-    event: string,
-    listener: EventListener
-  ) => {
-    target.addEventListener(event, listener);
-    cleanups.push(() => target.removeEventListener(event, listener));
-  };
 
-  listen(document.getElementById('add-fleet-btn')!, 'click', addFleetHandler);
-  listen(document.getElementById('clear-all-btn')!, 'click', openEmptyHome);
-
-  listen(document, 'fleet-removed', () => renderFleets());
+  document
+    .getElementById('add-fleet-btn')!
+    .addEventListener('click', addFleetHandler);
+  document
+    .getElementById('clear-all-btn')!
+    .addEventListener('click', openEmptyHome);
+  document.addEventListener('fleet-removed', renderFleets);
 
   document
     .querySelectorAll<HTMLAnchorElement>('.main-header a')
     .forEach((link) => {
-      listen(link, 'click', (event) => {
-        const { metaKey, ctrlKey, shiftKey } = event as MouseEvent;
+      link.addEventListener('click', (event) => {
+        const { metaKey, ctrlKey, shiftKey } = event;
         // Leave opening a new tab or window to the browser.
         if (metaKey || ctrlKey || shiftKey) return;
         event.preventDefault();
@@ -366,8 +314,8 @@ function init(): () => void {
       });
     });
 
-  cleanups.push(onFleetsChanged(syncBattleUrl));
-  cleanups.push(onFleetsChanged(scheduleAutoSimulate));
+  onFleetsChanged(syncBattleUrl);
+  onFleetsChanged(scheduleAutoSimulate);
 
   // Without a battle in the URL the app starts empty.
   if (!loadSharedBattle()) {
@@ -376,24 +324,6 @@ function init(): () => void {
   }
 
   handleRouteChange();
-  listen(window, 'popstate', handleLocationChange);
-  listen(window, 'hashchange', handleLocationChange);
-
-  const dispose = () => {
-    // A disposer may outlive the init that created it (for example during hot
-    // reload). Once superseded it must not clear the active init's shared timer
-    // or listeners.
-    if (disposeInit !== dispose) return;
-    clearTimeout(autoSimulateTimer);
-    autoSimulateTimer = undefined;
-    combatRequestVersion++;
-    combatClient?.dispose();
-    combatClient = undefined;
-    cleanups.splice(0).forEach((cleanup) => cleanup());
-    disposeInit = undefined;
-  };
-  disposeInit = dispose;
-  return dispose;
+  window.addEventListener('popstate', handleLocationChange);
+  window.addEventListener('hashchange', handleLocationChange);
 }
-
-export { init, setCombatClientFactoryForTests };

@@ -4,7 +4,7 @@ import { Fleet } from './fleet';
 import { DamageType } from 'src/constants';
 import { BattleModel } from './battle-state';
 import { WinProbabilitySolver } from './win-probability-solver';
-import { computeExactCombat } from './exact-combat';
+import { computeExactCombat, exactDpsPlannerOverrides } from './exact-combat';
 import type { SolverCaps } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
 
@@ -751,5 +751,106 @@ describe('computeExactCombat', () => {
         retreatedFromOnlyBattle: ['Bottom'],
       },
     ]);
+  });
+});
+
+describe('exactDpsPlannerOverrides', () => {
+  test('uses DPS exact fallback when both fleets have 3+ ship types', () => {
+    const defender = new Fleet(
+      'Defender',
+      [
+        new Ship(ShipType.Interceptor, { hull: 1 }),
+        new Ship(ShipType.Cruiser, { hull: 2 }),
+        new Ship(ShipType.Dreadnought, { hull: 2 }),
+        new Ship(ShipType.Starbase, { hull: 1 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+    const attacker = new Fleet(
+      'Attacker',
+      [
+        new Ship(ShipType.Interceptor, { hull: 2 }),
+        new Ship(ShipType.Cruiser, { hull: 2 }),
+        new Ship(ShipType.Dreadnought, { hull: 6 }),
+        new Ship(ShipType.Dreadnought, { hull: 6 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+
+    expect(exactDpsPlannerOverrides([defender, attacker])).toEqual([
+      DamageType.DPS,
+      DamageType.DPS,
+    ]);
+
+    const dpsDefender = new Fleet(
+      'Defender',
+      defender.getRoster(),
+      false,
+      DamageType.DPS
+    );
+    const dpsAttacker = new Fleet(
+      'Attacker',
+      attacker.getRoster(),
+      false,
+      DamageType.DPS
+    );
+
+    expect(exactDpsPlannerOverrides([dpsDefender, dpsAttacker])).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test('keeps small two-type battles optimal below the state estimate cutoff', () => {
+    const defender = new Fleet(
+      'Defender',
+      [
+        new Ship(ShipType.Cruiser, { hull: 1 }),
+        new Ship(ShipType.Dreadnought, { hull: 1 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+    const attacker = new Fleet(
+      'Attacker',
+      [
+        new Ship(ShipType.Interceptor, { hull: 1 }),
+        new Ship(ShipType.Starbase, { hull: 1 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+
+    expect(exactDpsPlannerOverrides([defender, attacker])).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  test('keeps optimal mode for a single-type fleet facing a mixed fleet', () => {
+    const singleTypeDefender = new Fleet(
+      'Defender',
+      [
+        new Ship(ShipType.Interceptor, { hull: 10 }),
+        new Ship(ShipType.Interceptor, { hull: 10 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+    const mixedAttacker = new Fleet(
+      'Attacker',
+      [
+        new Ship(ShipType.Cruiser, { hull: 2 }),
+        new Ship(ShipType.Dreadnought, { hull: 6 }),
+      ],
+      false,
+      DamageType.OPTIMAL
+    );
+
+    expect(
+      exactDpsPlannerOverrides([singleTypeDefender, mixedAttacker])
+    ).toEqual([undefined, undefined]);
   });
 });
