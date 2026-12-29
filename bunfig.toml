@@ -1,2 +1,5 @@
 [test]
 preload = ["./happydom.ts"]
+
+[serve.static]
+plugins = ["./scripts/html-text-plugin.ts"]
