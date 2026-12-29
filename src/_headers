@@ -1,4 +1,7 @@
-# The names change with the pictures, so browsers can reuse them.
+# These names change with their contents, so browsers can keep them.
+/index-*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
 /*.webp
   ! Cache-Control
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=31536000, immutable
