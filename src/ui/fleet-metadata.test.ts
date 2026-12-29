@@ -4,7 +4,9 @@ import {
   baseFleetName,
   deriveFleetNames,
   deriveShortFleetNames,
+  fleetColor,
   fleetRoleName,
+  MAX_FLEETS,
 } from './fleet-metadata';
 
 describe('fleet naming metadata', () => {
@@ -47,4 +49,26 @@ describe('fleet naming metadata', () => {
       ])
     ).toEqual(['Defender', 'Terran 1', 'Terran 2']);
   });
+});
+
+test('gives every fleet in a full battle its own color', () => {
+  const colors = Array.from({ length: MAX_FLEETS }, (_, i) => fleetColor(i));
+  expect(new Set(colors.map(({ color }) => color)).size).toBe(MAX_FLEETS);
+});
+
+test('keeps dark header text readable on every fleet color', () => {
+  for (let index = 0; index < MAX_FLEETS; index++) {
+    const { color } = fleetColor(index);
+    const [red, green, blue] = [1, 3, 5].map((start) => {
+      const channel = parseInt(color.slice(start, start + 2), 16) / 255;
+      return channel <= 0.04045
+        ? channel / 12.92
+        : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    // Luminance of the title color, --color-on-accent (#16161e).
+    const title = 0.0084;
+    // The WCAG AA minimum for normal text.
+    expect((luminance + 0.05) / (title + 0.05)).toBeGreaterThanOrEqual(4.5);
+  }
 });

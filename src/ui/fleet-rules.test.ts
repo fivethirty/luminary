@@ -12,11 +12,11 @@ import {
 } from './fleet-rules';
 
 describe('fleet composition rules', () => {
-  test('allows NPCs and structures only in the defender position', () => {
+  test('allows NPCs only in the defender position', () => {
     expect(isShipTypeAllowedForRole(ShipType.Ancient, true)).toBe(true);
     expect(isShipTypeAllowedForRole(ShipType.Starbase, true)).toBe(true);
     expect(isShipTypeAllowedForRole(ShipType.Ancient, false)).toBe(false);
-    expect(isShipTypeAllowedForRole(ShipType.Starbase, false)).toBe(false);
+    expect(isShipTypeAllowedForRole(ShipType.Starbase, false)).toBe(true);
     expect(isShipTypeAllowedForRole(ShipType.Cruiser, false)).toBe(true);
   });
 
@@ -66,26 +66,26 @@ describe('fleet composition rules', () => {
       },
     ];
 
-    reconcileFactionStructure(ships, 'exiles', true);
+    reconcileFactionStructure(ships, 'exiles');
     expect(ships).toEqual([
       {
         type: ShipType.Orbital,
-        quantity: 1,
+        quantity: 3,
         config: expect.objectContaining({ initiative: 0 }),
       },
     ]);
 
-    reconcileFactionStructure(ships, 'terran', true);
+    reconcileFactionStructure(ships, 'terran');
     expect(ships).toEqual([
       {
         type: ShipType.Starbase,
-        quantity: 1,
+        quantity: 3,
         config: expect.objectContaining({ initiative: 4 }),
       },
     ]);
   });
 
-  test('allows player hulls to mix but only one NPC type', () => {
+  test('mixes ships within a side but never across sides', () => {
     expect(areShipTypesCompatible(ShipType.Interceptor, ShipType.Cruiser)).toBe(
       true
     );
@@ -93,7 +93,7 @@ describe('fleet composition rules', () => {
       true
     );
     expect(areShipTypesCompatible(ShipType.Ancient, ShipType.Guardian)).toBe(
-      false
+      true
     );
     expect(areShipTypesCompatible(ShipType.Ancient, ShipType.Cruiser)).toBe(
       false
@@ -103,11 +103,11 @@ describe('fleet composition rules', () => {
   test('identifies the ships replaced by a newly selected type', () => {
     const ships = [
       { id: 'ancient', type: ShipType.Ancient },
-      { id: 'guardian', type: ShipType.Guardian },
+      { id: 'cruiser', type: ShipType.Cruiser },
     ];
     expect(
-      incompatibleShipsForType(ships, ShipType.Guardian).map((ship) => ship.id)
-    ).toEqual(['ancient']);
+      incompatibleShipsForType(ships, ShipType.GCDS).map((ship) => ship.id)
+    ).toEqual(['cruiser']);
   });
 
   test('sanitizes in first-valid order after applying role restrictions', () => {
@@ -119,7 +119,7 @@ describe('fleet composition rules', () => {
     ];
     expect(
       sanitizeFleetComposition(attackerShips, false).map((ship) => ship.type)
-    ).toEqual([ShipType.Cruiser, ShipType.Interceptor]);
+    ).toEqual([ShipType.Starbase, ShipType.Cruiser, ShipType.Interceptor]);
 
     const defenderShips = [
       { type: ShipType.Guardian },
@@ -128,7 +128,7 @@ describe('fleet composition rules', () => {
     ];
     expect(
       sanitizeFleetComposition(defenderShips, true).map((ship) => ship.type)
-    ).toEqual([ShipType.Guardian]);
+    ).toEqual([ShipType.Guardian, ShipType.Ancient]);
   });
 
   test('sanitizes faction-invalid structures', () => {

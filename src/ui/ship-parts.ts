@@ -581,7 +581,6 @@ interface BlueprintReadout {
   energyUse: number;
   energyBalance: number;
   movement: number;
-  hasDrive: boolean;
 }
 
 export function calculateBlueprint(
@@ -603,7 +602,6 @@ export function calculateBlueprint(
   let energySource = chassis.energy;
   let energyUse = 0;
   let movement = 0;
-  let hasDrive = false;
   const ids = [
     ...blueprint.slots.map((id, slot) =>
       isBlueprintSlotBlocked(type, slot, factionId) ? null : id
@@ -623,7 +621,6 @@ export function calculateBlueprint(
     energySource += entry.energySource ?? 0;
     energyUse += entry.energyUse ?? 0;
     movement = Math.max(movement, entry.movement ?? 0);
-    hasDrive ||= entry.drive === true;
     entry.cannons?.forEach((color) => {
       if (color === 'pink') config.rift += 1;
       else {
@@ -645,28 +642,32 @@ export function calculateBlueprint(
     energyUse,
     energyBalance: energySource - energyUse,
     movement,
-    hasDrive,
   };
 }
 
-type PartBucketId =
-  | 'energy'
-  | 'movement'
-  | 'initiative'
-  | 'computer'
-  | 'shield'
-  | 'hull'
-  | 'repair'
-  | 'cannon'
-  | 'missile'
-  | 'homebrew';
+type PartGroupLabel =
+  | 'Weapons'
+  | 'Computers'
+  | 'Shields'
+  | 'Hull'
+  | 'Drives'
+  | 'Energy'
+  | 'Homebrew';
 
-interface PartBucket {
-  id: PartBucketId;
-  label: string;
-  description?: string;
+interface PartGroup {
+  label: PartGroupLabel;
   parts: readonly ShipPart[];
 }
+
+const PART_GROUP_ORDER: readonly PartGroupLabel[] = [
+  'Weapons',
+  'Computers',
+  'Shields',
+  'Hull',
+  'Drives',
+  'Energy',
+  'Homebrew',
+];
 
 const DAMAGE_TYPE_ORDER: Record<DieColor, number> = {
   yellow: 1,
@@ -687,168 +688,53 @@ function damageDiceCount(entry: ShipPart): number {
   return (entry.cannons?.length ?? 0) + (entry.missiles?.length ?? 0);
 }
 
-function bucketValue(bucketId: PartBucketId, entry: ShipPart): number {
-  switch (bucketId) {
-    case 'energy':
-      return entry.energySource ?? 0;
-    case 'movement':
-      return entry.movement ?? 0;
-    case 'initiative':
-      return entry.initiative ?? 0;
-    case 'computer':
-      return entry.computer ?? 0;
-    case 'shield':
-      return entry.shield ?? 0;
-    case 'hull':
-      return entry.hull ?? 0;
-    case 'repair':
-      return entry.repair ?? 0;
-    case 'cannon':
-    case 'missile':
-      return damageTypeOrder(entry);
-    case 'homebrew':
-      return 0;
-  }
+/** The one group a part is listed under, even when it has several stats. */
+function partGroupLabel(entry: ShipPart): PartGroupLabel {
+  if (entry.tier === 'homebrew') return 'Homebrew';
+  if (entry.drive) return 'Drives';
+  if (entry.cannons || entry.missiles) return 'Weapons';
+  if (entry.shield) return 'Shields';
+  if (entry.hull) return 'Hull';
+  if (entry.computer) return 'Computers';
+  return 'Energy';
 }
 
-function comparePartsForBucket(
-  bucketId: PartBucketId,
-  left: ShipPart,
-  right: ShipPart
-): number {
-  const sharedTieBreakers = (entry: ShipPart): number[] => [
-    entry.hull ?? 0,
-    entry.initiative ?? 0,
-    entry.computer ?? 0,
+/** Cannons before missiles, then weakest to strongest. */
+function partSortValues(entry: ShipPart): number[] {
+  return [
+    entry.missiles ? 1 : 0,
+    damageTypeOrder(entry),
+    damageDiceCount(entry),
+    entry.movement ?? 0,
     entry.shield ?? 0,
+    entry.hull ?? 0,
+    entry.computer ?? 0,
+    entry.initiative ?? 0,
     entry.energySource ?? 0,
     entry.energyUse ?? 0,
   ];
-  const isDamageBucket = bucketId === 'cannon' || bucketId === 'missile';
-  const leftValues = isDamageBucket
-    ? [damageTypeOrder(left), damageDiceCount(left), ...sharedTieBreakers(left)]
-    : [
-        bucketValue(bucketId, left),
-        ...sharedTieBreakers(left),
-        damageTypeOrder(left),
-        damageDiceCount(left),
-      ];
-  const rightValues = isDamageBucket
-    ? [
-        damageTypeOrder(right),
-        damageDiceCount(right),
-        ...sharedTieBreakers(right),
-      ]
-    : [
-        bucketValue(bucketId, right),
-        ...sharedTieBreakers(right),
-        damageTypeOrder(right),
-        damageDiceCount(right),
-      ];
-  for (let index = 0; index < leftValues.length; index++) {
-    const difference = leftValues[index] - rightValues[index];
-    if (difference !== 0) return difference;
-  }
-  return 0;
 }
 
-export function partBuckets(type: BlueprintShipType): PartBucket[] {
+function compareParts(left: ShipPart, right: ShipPart): number {
+  const rightValues = partSortValues(right);
+  return (
+    partSortValues(left)
+      .map((value, index) => value - rightValues[index])
+      .find((difference) => difference !== 0) ?? 0
+  );
+}
+
+export function partGroups(type: BlueprintShipType): PartGroup[] {
   const available = SHIP_PARTS.filter(
-    (entry) =>
-      entry.id !== 'mus' &&
-      entry.tier !== 'chassis' &&
-      entry.tier !== 'homebrew' &&
-      partAllowedInSlot(type, entry)
+    (entry) => entry.tier !== 'chassis' && partAllowedInSlot(type, entry)
   );
-  const homebrew = SHIP_PARTS.filter(
-    (entry) => entry.tier === 'homebrew' && partAllowedInSlot(type, entry)
-  );
-  const definitions: Array<{
-    id: PartBucketId;
-    label: string;
-    includes: (entry: ShipPart) => boolean;
-  }> = [
-    {
-      id: 'energy',
-      label: 'Energy',
-      includes: (entry) => (entry.energySource ?? 0) > 0,
-    },
-    {
-      id: 'movement',
-      label: 'Movement',
-      includes: (entry) => (entry.movement ?? 0) > 0,
-    },
-    {
-      id: 'initiative',
-      label: 'Initiative',
-      includes: (entry) => (entry.initiative ?? 0) > 0,
-    },
-    {
-      id: 'computer',
-      label: 'Computer',
-      includes: (entry) => (entry.computer ?? 0) > 0,
-    },
-    {
-      id: 'shield',
-      label: 'Shield',
-      includes: (entry) => (entry.shield ?? 0) > 0,
-    },
-    { id: 'hull', label: 'Hull', includes: (entry) => (entry.hull ?? 0) > 0 },
-    {
-      id: 'repair',
-      label: 'Repair',
-      includes: (entry) => (entry.repair ?? 0) > 0,
-    },
-    {
-      id: 'cannon',
-      label: 'Cannon',
-      includes: (entry) => (entry.cannons?.length ?? 0) > 0,
-    },
-    {
-      id: 'missile',
-      label: 'Missile',
-      includes: (entry) => (entry.missiles?.length ?? 0) > 0,
-    },
-  ];
   if (type === ShipType.Orbital) {
     available.push(PART_BY_ID.get('iotexile')!);
   }
-  const buckets: PartBucket[] = definitions
-    .map(({ id, label, includes }) => ({
-      id,
-      label,
-      parts: available
-        .filter(includes)
-        .sort((left, right) => comparePartsForBucket(id, left, right)),
-    }))
-    .filter((bucket) => bucket.parts.length > 0);
-  if (homebrew.length > 0) {
-    buckets.push({
-      id: 'homebrew',
-      label: 'Homebrew',
-      description: 'Community balance variants',
-      parts: homebrew,
-    });
-  }
-  return buckets;
-}
-
-export function isDiscoveryPart(partId: string): boolean {
-  return PART_BY_ID.get(partId)?.tier === 'discovery';
-}
-
-export function externalBonusLabels(
-  type: BlueprintShipType,
-  factionId: FactionId | undefined = ''
-): string[] {
-  const stats = chassisStats(type, factionId);
-  const labels: string[] = [];
-  if (stats.initiative) {
-    labels.push(`${stats.initiative > 0 ? '+' : ''}${stats.initiative} Init`);
-  }
-  if (stats.energy) labels.push(`+${stats.energy} Energy`);
-  if (stats.computers) labels.push(`+${stats.computers} Comp`);
-  if (stats.shields) labels.push(`−${stats.shields} Shield`);
-  if (stats.hull) labels.push(`+${stats.hull} Hull`);
-  return labels;
+  return PART_GROUP_ORDER.map((label) => ({
+    label,
+    parts: available
+      .filter((entry) => partGroupLabel(entry) === label)
+      .sort(compareParts),
+  })).filter((group) => group.parts.length > 0);
 }

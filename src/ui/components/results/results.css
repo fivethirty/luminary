@@ -7,10 +7,7 @@ calc-results {
 }
 
 .results-card {
-  --results-section-padding-block: var(--space-md);
-  --results-section-padding-inline: var(--space-md);
-  --results-section-gap: var(--space-md);
-  --results-row-padding-block: var(--space-sm);
+  --results-row-padding-block: var(--space-xs);
 
   overflow: hidden;
 }
@@ -21,153 +18,87 @@ calc-results {
 }
 
 .results-body {
-  padding: var(--results-section-padding-block)
-    var(--results-section-padding-inline);
+  padding: var(--space-md) var(--card-inset);
   display: flex;
   flex-direction: column;
-  gap: var(--results-section-gap);
+  gap: var(--space-md);
 }
 
-.results-time {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  text-align: right;
-}
-
-.odds-strip {
-  min-height: 5.25rem;
+.odds-bar {
+  height: 1rem;
   display: flex;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
-  background: color-mix(in srgb, var(--color-bg-primary) 42%, transparent);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.odds-segment {
-  min-width: 0;
-  padding: var(--space-md) var(--space-lg);
-  display: flex;
-  flex: 0 1 auto;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-xs);
-  box-sizing: border-box;
-  color: var(--color-text-primary);
-  text-align: center;
-  overflow: hidden;
-}
-
-.odds-segment--percent-only {
-  padding-inline: var(--space-xs);
-}
-
-.odds-segment--sliver {
-  min-width: 0.35rem;
-  padding: 0;
-}
-
-.odds-segment strong {
-  font-size: var(--font-size-2xl);
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.odds-segment span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
-  text-transform: uppercase;
-}
-
-.odds-segment.defender-result {
-  background: linear-gradient(
-    135deg,
-    var(--fleet-result-soft, var(--color-defender-soft)),
-    color-mix(
-      in srgb,
-      var(--fleet-result, var(--color-defender)) 28%,
-      var(--color-bg-secondary)
-    )
-  );
-}
-
-.odds-segment.attacker-result {
-  background: linear-gradient(
-    135deg,
-    var(--attacker-result-soft),
-    color-mix(in srgb, var(--attacker-result) 28%, var(--color-bg-secondary))
-  );
-}
-
-.odds-segment.draw-result {
-  background: linear-gradient(
-    135deg,
-    var(--color-draw-soft),
-    color-mix(in srgb, var(--color-draw) 24%, var(--color-bg-secondary))
-  );
-}
-
-.results-bars {
-  display: none;
-}
-
-.result-bar-row {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-
-.result-bar-label {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  font-size: var(--font-size-base);
-}
-
-.result-bar-label span {
-  font-weight: var(--font-weight-bold);
-}
-
-.result-bar-label strong {
-  color: var(--color-text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.result-bar-track {
-  background-color: color-mix(in srgb, var(--color-bg-primary) 70%, black);
-  height: 0.5rem;
+  gap: 2px;
+  background: var(--color-artwork-canvas);
   border-radius: var(--radius-full);
   overflow: hidden;
 }
 
-.result-bar-fill {
-  background-color: currentColor;
-  height: 100%;
-  transition: width 0.3s ease;
+/* Lighter while it is empty, so it still reads as a bar. */
+.results-card--empty .odds-bar {
+  background: var(--color-bg-tertiary);
 }
 
-.survivors-section {
+.odds-segment {
+  min-width: 2px;
+  flex: 1 1 0;
+  background: var(--fleet-result, currentColor);
+}
+
+.odds-list {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-lg);
+  list-style: none;
+}
+
+.fallback-note {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.odds-item {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  overflow-wrap: anywhere;
+}
+
+.odds-item::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  background: var(--fleet-result, currentColor);
+  border-radius: var(--radius-full);
+}
+
+.odds-item strong {
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.survivors-section,
+.detailed-outcomes,
+.results-actions {
   border-top: 1px solid var(--color-border);
 }
 
 .impact-grid {
-  padding: 0 var(--results-section-padding-inline)
-    var(--results-section-padding-block);
+  padding: 0 var(--card-inset) var(--space-md);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--space-sm);
+  gap: var(--card-inset);
 }
 
 .impact-summary-column {
   min-width: 0;
   display: grid;
-  gap: var(--space-sm);
+  gap: var(--card-inset);
 }
 
 .impact-card h4 {
@@ -241,27 +172,20 @@ calc-results {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-xs);
+}
+
+.population-select-label > span {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 }
 
-.sector-population-select {
-  width: auto;
-  min-width: 3.5rem;
-  padding: var(--space-xs) var(--select-compact-padding-inline-end)
-    var(--space-xs) var(--space-sm);
-  background-position: right var(--space-xs) center;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-}
-
 .population-attacker-row {
+  border-top: 1px solid var(--color-border);
   padding: var(--space-xs) 0;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
-  border-top: 1px solid var(--color-border);
 }
 
 .population-attacker-label {
@@ -278,16 +202,12 @@ calc-results {
 }
 
 .reputation-impact-row {
+  border-top: 1px solid var(--color-border);
   padding: var(--space-xs) 0;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-sm);
-  border-top: 1px solid var(--color-border);
-}
-
-.reputation-impact-row:first-child {
-  border-top: 0;
 }
 
 .reputation-impact-row span {
@@ -303,13 +223,8 @@ calc-results {
   font-variant-numeric: tabular-nums;
 }
 
-.detailed-outcomes {
-  border-top: 1px solid var(--color-border);
-}
-
 .detailed-outcomes > .ui-disclosure-summary {
-  padding: var(--results-section-padding-block)
-    var(--results-section-padding-inline);
+  padding: var(--space-md) var(--card-inset);
   color: var(--color-text-secondary);
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
@@ -326,17 +241,11 @@ calc-results {
 }
 
 .panel-heading {
-  padding: var(--results-section-padding-block)
-    var(--results-section-padding-inline);
+  padding: var(--space-md) var(--card-inset);
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-md);
-}
-
-.panel-heading span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
 }
 
 .composition-table-wrap {
@@ -351,23 +260,25 @@ calc-results {
 
 .composition-table th,
 .composition-table td {
-  padding: var(--results-row-padding-block)
-    var(--results-section-padding-inline);
+  padding: var(--results-row-padding-block) var(--card-inset);
   border-top: 1px solid var(--color-border);
+}
+
+.composition-table thead th {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .survivor-distribution-section .composition-table th,
 .survivor-distribution-section .composition-table td {
-  padding-inline: var(--space-xs);
+  padding-inline: 0;
 }
 
 .composition-table th {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
-  letter-spacing: var(--label-letter-spacing);
   text-align: right;
-  text-transform: uppercase;
 }
 
 .composition-table th:first-child,
@@ -425,16 +336,10 @@ calc-results {
 }
 
 .survivors-grid {
-  padding: 0 var(--results-section-padding-inline)
-    var(--results-section-padding-block);
+  padding: 0 var(--card-inset) var(--space-md);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: var(--results-section-gap);
-}
-
-.survivor-fleet-card.defender-result,
-.survivor-fleet-card.attacker-result {
-  border-color: currentColor;
+  gap: var(--card-inset);
 }
 
 .survivor-fleet-name {
@@ -448,7 +353,8 @@ calc-results {
 }
 
 .survivor-ships-table td {
-  padding: var(--space-xs) var(--space-xs) 0 0;
+  padding: var(--space-xs) 0;
+  border-top: 1px solid var(--color-border);
   font-size: var(--font-size-sm);
 }
 
@@ -458,23 +364,15 @@ calc-results {
 
 .survivor-ships-table td:last-child {
   text-align: right;
-  padding-right: 0;
   color: var(--color-text-primary);
   font-weight: var(--font-weight-bold);
 }
 
 .results-actions {
-  padding: var(--results-section-padding-block)
-    var(--results-section-padding-inline);
-  border-top: 1px solid var(--color-border);
+  padding: var(--space-md) var(--card-inset);
   display: flex;
   gap: var(--space-sm);
   flex-wrap: wrap;
-}
-
-.results-actions button:disabled {
-  cursor: default;
-  opacity: 0.8;
 }
 
 @media (max-width: 40rem) {
@@ -485,19 +383,5 @@ calc-results {
   .panel-heading {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .results-time {
-    text-align: left;
-  }
-
-  .odds-strip {
-    display: none;
-  }
-
-  .results-bars {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
   }
 }

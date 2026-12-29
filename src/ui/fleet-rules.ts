@@ -8,7 +8,7 @@ import type { FactionId } from '@ui/fleet-metadata';
 import {
   getStartingShipConfig,
   presetKeysForType,
-  SHIP_QUANTITY_LIMITS,
+  MAX_SHIP_QUANTITY,
 } from '@ui/ship-presets';
 
 interface FleetShip {
@@ -21,17 +21,15 @@ export function isNpcComposition(ships: readonly FleetShip[]): boolean {
   );
 }
 
-/** NPC ships and player structures may only occupy the defender position. */
+/**
+ * NPC ships may only defend. Structures cannot move, so in the game they only
+ * defend too, but either side may field them here.
+ */
 export function isShipTypeAllowedForRole(
   type: ShipTypeValue,
   isDefender: boolean
 ): boolean {
-  return (
-    isDefender ||
-    (isPlayerShipType(type) &&
-      type !== ShipType.Starbase &&
-      type !== ShipType.Orbital)
-  );
+  return isDefender || isPlayerShipType(type);
 }
 
 export function factionStructureType(
@@ -59,6 +57,27 @@ export function isShipTypeAllowedForFleet(
   return type === allowedStructure;
 }
 
+const PLAYER_SHIP_TYPES = [
+  ShipType.Interceptor,
+  ShipType.Cruiser,
+  ShipType.Dreadnought,
+  ShipType.Starbase,
+  ShipType.Orbital,
+];
+const NPC_SHIP_TYPES = [ShipType.Ancient, ShipType.Guardian, ShipType.GCDS];
+
+/** Every ship a fleet can field, in the order its cards are shown. */
+export function rosterTypes(
+  side: 'player' | 'npc',
+  isDefender: boolean,
+  factionId: FactionId | undefined
+): ShipTypeValue[] {
+  if (side === 'npc') return NPC_SHIP_TYPES;
+  return PLAYER_SHIP_TYPES.filter((type) =>
+    isShipTypeAllowedForFleet(type, isDefender, factionId)
+  );
+}
+
 interface ConfiguredFleetShip extends FleetShip {
   quantity: number;
   config: Partial<ShipConfig>;
@@ -66,10 +85,9 @@ interface ConfiguredFleetShip extends FleetShip {
 
 export function reconcileFactionStructure<T extends ConfiguredFleetShip>(
   ships: T[],
-  factionId: FactionId | undefined,
-  isDefender: boolean
+  factionId: FactionId | undefined
 ): T[] {
-  const allowedType = isDefender ? factionStructureType(factionId) : null;
+  const allowedType = factionStructureType(factionId);
   if (!allowedType) return ships;
 
   const invalidType =
@@ -85,34 +103,26 @@ export function reconcileFactionStructure<T extends ConfiguredFleetShip>(
   if (allowedShip) {
     allowedShip.quantity = Math.min(
       allowedShip.quantity + invalidShip.quantity,
-      SHIP_QUANTITY_LIMITS[allowedType]
+      MAX_SHIP_QUANTITY
     );
     return ships.filter((ship) => ship !== invalidShip);
   }
 
   invalidShip.type = allowedType;
-  invalidShip.quantity = Math.min(
-    invalidShip.quantity,
-    SHIP_QUANTITY_LIMITS[allowedType]
-  );
+  invalidShip.quantity = Math.min(invalidShip.quantity, MAX_SHIP_QUANTITY);
   const preset = presetKeysForType(allowedType)[0];
   if (preset) {
-    invalidShip.config = getStartingShipConfig(preset, factionId).config;
+    invalidShip.config = getStartingShipConfig(preset).config;
   }
   return ships;
 }
 
-/** Player hulls may mix; an NPC fleet may contain only one NPC ship type. */
+/** A fleet is either a player's or the Ancients'; each side's ships may mix. */
 export function areShipTypesCompatible(
   existingType: ShipTypeValue,
   addedType: ShipTypeValue
 ): boolean {
-  const existingIsPlayer = isPlayerShipType(existingType);
-  const addedIsPlayer = isPlayerShipType(addedType);
-  return (
-    existingIsPlayer === addedIsPlayer &&
-    (addedIsPlayer || existingType === addedType)
-  );
+  return isPlayerShipType(existingType) === isPlayerShipType(addedType);
 }
 
 export function incompatibleShipsForType<T extends FleetShip>(
@@ -125,8 +135,8 @@ export function incompatibleShipsForType<T extends FleetShip>(
 /**
  * Returns the legal first-valid composition for a fleet. Input order matters:
  * after role-invalid ships are removed, the first remaining type determines
- * whether the fleet is a player fleet or which single NPC type it contains;
- * the first row for each ship type owns that type's one fleet configuration.
+ * whether the fleet is a player or NPC fleet; the first row for each ship type
+ * owns that type's one fleet configuration.
  */
 export function sanitizeFleetComposition<T extends FleetShip>(
   ships: readonly T[],

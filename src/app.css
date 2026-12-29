@@ -1,33 +1,37 @@
 @import './ui/styles/tokens.css';
 @import './ui/styles/primitives.css';
 
-/* Canonical viewport scale: mobile 40rem, tablet 48rem, and laptop
-   64rem. Keep media-query literals aligned with
-   ui/breakpoints.ts; custom properties cannot be used in media conditions. */
+/* Media queries use only 40rem and 68rem, checked by ui/breakpoints.test.ts. Custom properties
+   cannot be used in media conditions. */
 
 html {
-  --live-bar-reserved-space: 5rem;
-
   min-width: 0;
-  background: var(--color-bg-primary);
+  /* Keeps a control reached by keyboard clear of the sticky nav. */
+  scroll-padding-top: 4.5rem;
+  /* Shows when scrolling past the ends of the page, so it matches the nav. */
+  background: var(--color-bg-secondary);
 }
 
 body {
   font-family:
     ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas,
     'DejaVu Sans Mono', monospace;
-  max-width: var(--max-width);
   min-width: 0;
-  width: 100%;
-  margin: 0 auto;
-  padding: var(--space-lg);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
   line-height: 1.6;
   background: var(--color-bg-primary);
   color: var(--color-text-primary);
   font-size: var(--font-size-base);
 }
 
-main,
+main {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: var(--space-lg) var(--space-lg) calc(2 * var(--space-lg));
+}
+
 #home-content,
 #about-content,
 .fleets-section,
@@ -48,20 +52,20 @@ calc-results {
 }
 
 .main-header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--space-lg);
-  padding-bottom: var(--space-sm);
-  border-bottom: 2px solid var(--color-border-strong);
+  height: 3.5rem;
+  padding-inline: var(--space-xl);
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .main-header h1 {
+  align-self: center;
   margin: 0;
-  padding: 0;
-  border: none;
-  font-size: var(--font-size-2xl);
-  color: var(--color-text-primary);
 }
 
 .main-header h1 a {
@@ -69,14 +73,17 @@ calc-results {
   text-decoration: none;
 }
 
-.main-header h1 a:hover {
-  text-decoration: none;
+.main-header nav {
+  display: flex;
+  gap: var(--space-lg);
 }
 
+/* As tall as the bar, so the whole height can be tapped. */
 .main-header nav a {
+  display: flex;
+  align-items: center;
   color: var(--color-text-secondary);
   text-decoration: none;
-  margin-left: var(--space-md);
 }
 
 .main-header nav a:hover,
@@ -88,8 +95,6 @@ h1 {
   font-size: var(--font-size-2xl);
   margin-top: 0;
   margin-bottom: var(--space-lg);
-  padding-bottom: var(--space-sm);
-  border-bottom: 2px solid var(--color-border-strong);
   color: var(--color-text-primary);
 }
 
@@ -132,197 +137,48 @@ h4 {
   margin: 0;
 }
 
-.add-fleet-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-md);
+.add-fleet {
+  width: 100%;
 }
 
 @media (max-width: 40rem) {
-  body {
-    padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-right, 0))
-      var(--space-md) max(var(--space-sm), env(safe-area-inset-left, 0));
+  main {
+    padding: var(--space-lg)
+      max(var(--card-inset), env(safe-area-inset-right, 0))
+      calc(2 * var(--space-lg) + env(safe-area-inset-bottom, 0px))
+      max(var(--card-inset), env(safe-area-inset-left, 0));
   }
 
   .main-header {
-    margin-bottom: var(--space-md);
+    padding-inline: max(
+      var(--card-inset),
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px)
+    );
+  }
+
+  /* Fleets and results run edge to edge. Their inset equals the page's side
+     padding, so their contents still line up with the headings. */
+  :is(calc-fleet, calc-results) :is(.fleet, .results-card).ui-card {
+    width: auto;
+    margin-inline: calc(-1 * var(--card-inset));
+    border-radius: 0;
   }
 
   .fleets-section {
     margin-bottom: var(--space-lg);
   }
-
-  .add-fleet-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .add-fleet-row button {
-    width: 100%;
-  }
-
-  .add-fleet-row .ui-button--danger {
-    margin-left: 0;
-  }
 }
 
-/* Sticky verdict bar: always available while results exist. */
-.live-bar {
-  --progress-segment-gap: 2px;
-
-  display: none;
-}
-
-.live-bar:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: var(--space-sm) var(--space-md);
-  padding-bottom: calc(var(--space-sm) + env(safe-area-inset-bottom, 0));
-  background: color-mix(in srgb, var(--color-bg-secondary) 94%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-top: 1px solid var(--color-border-strong);
-  cursor: pointer;
-  z-index: 10;
-  width: 100%;
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 0;
-  border-radius: 0;
-  color: var(--color-text-primary);
-  font: inherit;
-  text-align: left;
-}
-
-body:has(.live-bar:not([hidden])) {
-  padding-bottom: var(--live-bar-reserved-space);
-}
-
-html:has(.live-bar:not([hidden])) {
-  scroll-padding-bottom: var(--live-bar-reserved-space);
-}
-
-.live-bar-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-md);
-}
-
-.live-verdict {
-  font-weight: var(--font-weight-bold);
-}
-
-.live-odds {
-  display: flex;
-  gap: var(--progress-segment-gap);
-  height: 0.5rem;
-  border-radius: var(--radius-full);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--color-bg-primary) 70%, black);
-}
-
-.live-odds i {
-  background: currentColor;
-}
-
-.live-bar:focus-visible {
-  outline: 3px solid var(--color-focus-ring);
-  outline-offset: -3px;
-}
-
-/* Shared result semantics are also used by the sticky verdict bar. */
-.defender-result {
-  --fleet-result-base: var(--fleet-result-source, var(--color-defender));
-  --fleet-result-soft-base: var(
-    --fleet-result-soft-source,
-    var(--color-defender-soft)
-  );
-  /* Preserve board identity while keeping the darkest token legible. */
-  --fleet-result: color-mix(
-    in srgb,
-    var(--fleet-result-base) 62%,
-    var(--color-text-primary)
-  );
-  --fleet-result-soft: var(--fleet-result-soft-base);
+.fleet-result {
   color: var(--fleet-result);
-}
-
-.attacker-result {
-  --fleet-result-base: var(--fleet-result-source, var(--color-attacker));
-  --fleet-result-soft-base: var(
-    --fleet-result-soft-source,
-    var(--color-attacker-soft)
-  );
-  --fleet-result: color-mix(
-    in srgb,
-    var(--fleet-result-base) 62%,
-    var(--color-text-primary)
-  );
-  --fleet-result-soft: var(--fleet-result-soft-base);
-  --attacker-result: var(--fleet-result);
-  --attacker-result-soft: var(--fleet-result-soft);
-  color: var(--fleet-result);
-}
-
-.attacker-result-2 {
-  --fleet-result-base: var(--fleet-result-source, var(--color-attacker-2));
-  --fleet-result-soft-base: var(
-    --fleet-result-soft-source,
-    var(--color-attacker-2-soft)
-  );
-}
-
-.attacker-result-3 {
-  --fleet-result-base: var(--fleet-result-source, var(--color-attacker-3));
-  --fleet-result-soft-base: var(
-    --fleet-result-soft-source,
-    var(--color-attacker-3-soft)
-  );
-}
-
-.attacker-result-4 {
-  --fleet-result-base: var(--fleet-result-source, var(--color-attacker-4));
-  --fleet-result-soft-base: var(
-    --fleet-result-soft-source,
-    var(--color-attacker-4-soft)
-  );
 }
 
 .draw-result {
-  color: var(--fleet-result, var(--color-draw));
-}
-
-#results-container {
-  margin-top: var(--space-lg);
+  color: var(--color-draw);
 }
 
 .results-status {
   margin: 0 0 var(--space-md);
-  color: var(--color-text-secondary);
-}
-
-.results-status--error {
-  color: var(--color-danger);
-  border-color: var(--color-danger);
-}
-
-.results-section:not(:has(calc-results)):not(
-    :has(.results-status:not([hidden]))
-  ) {
-  display: none;
-}
-
-.live-bar[data-status='updating'] :is(.live-verdict, .live-odds) {
-  opacity: var(--control-disabled-opacity);
-}
-
-.live-bar[data-status='error'] .live-label {
   color: var(--color-danger);
 }

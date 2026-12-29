@@ -4,30 +4,29 @@ import {
   addFleet,
   addOrSwapShipPreset,
   removeFleet,
-  addShipType,
-  getCachedShipType,
-  makeFleetDefender,
-  moveFleet,
-  setFleetColor,
-  unsetFleetColor,
   setFleetFaction,
   setFleetPlannerType,
   updateShipType,
-  removeShipType,
   replaceFleets,
   resetFleets,
+  setDefenderSide,
   setDetailedOutcomesExpanded,
   setSectorPopulation,
   setSimulationResults,
   onFleetsChanged,
-  findBlueprintPartUse,
   replaceBlueprintPart,
-  resetShipBlueprint,
   setBlueprintMuonSource,
   toggleAntimatterSplitter,
 } from './state';
 import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
-import { monteCarloResults } from './test-helpers';
+import { encodeBattleHash, parseBattleHash } from './share';
+import { MAX_SHIP_QUANTITY } from './ship-presets';
+import {
+  addShipType,
+  battleLink,
+  fieldedShips,
+  simulationResults,
+} from './test-helpers';
 import { ShipType, type ShipConfig } from '@calc/ship';
 
 describe('State', () => {
@@ -43,11 +42,9 @@ describe('State', () => {
       expect(state.fleets[0].name).toBe('Defender');
       expect(state.fleets[0].plannerType).toBe('optimal');
       expect(state.fleets[0].factionId).toBe('');
-      expect(state.fleets[0].colorId).toBe('neutral');
       expect(state.fleets[1].id).toBe('fleet-1');
       expect(state.fleets[1].name).toBe('Attacker');
       expect(state.fleets[1].plannerType).toBe('optimal');
-      expect(state.fleets[1].colorId).toBe('blue');
     });
 
     test('has no simulation results', () => {
@@ -71,7 +68,6 @@ describe('State', () => {
       expect(newFleet.name).toBe('');
       expect(newFleet.id).toBe('fleet-2');
       expect(newFleet.plannerType).toBe('optimal');
-      expect(newFleet.colorId).toBe('green');
     });
 
     test('caps fleets at six players plus neutrals', () => {
@@ -90,15 +86,6 @@ describe('State', () => {
       const lastFleet = state.fleets[state.fleets.length - 1];
       expect(newFleet).toBe(lastFleet);
     });
-
-    test('chooses an open automatic color when a manual fleet owns the positional default', () => {
-      setFleetColor('fleet-1', 'green');
-
-      const newFleet = addFleet();
-
-      expect(newFleet.colorId).toBe('red');
-      expect(newFleet.colorIsManual).toBe(false);
-    });
   });
 
   describe('removeFleet', () => {
@@ -112,85 +99,20 @@ describe('State', () => {
       removeFleet('non-existent');
       expect(state.fleets).toHaveLength(2);
     });
-
-    test('reassigns automatic colors for fleets that move into earlier positions', () => {
-      addFleet();
-
-      removeFleet('fleet-1');
-
-      expect(state.fleets[1].id).toBe('fleet-2');
-      expect(state.fleets[1].colorId).toBe('blue');
-      expect(state.fleets[1].colorIsManual).toBe(false);
-    });
   });
 
-  describe('addShipType', () => {
-    test('adds ship to fleet', () => {
-      const newShip = addShipType('fleet-0', ShipType.Interceptor);
-      expect(state.fleets[0].shipTypes).toHaveLength(1);
-      expect(newShip.type).toBe(ShipType.Interceptor);
-      expect(newShip.quantity).toBe(1);
-      expect(newShip.config).toEqual({});
-    });
-
-    test('generates unique ship id', () => {
-      const ship1 = addShipType('fleet-0', ShipType.Interceptor);
-      const ship2 = addShipType('fleet-0', ShipType.Cruiser);
-
-      expect(ship1.id).not.toBe(ship2.id);
-    });
-
-    test('rejects defender-only ships in an attacker fleet', () => {
-      expect(() => addShipType('fleet-1', ShipType.Ancient)).toThrow(
-        'Ancient cannot be fielded by an attacker fleet'
-      );
-      expect(() => addShipType('fleet-1', ShipType.Starbase)).toThrow(
-        'Starbase cannot be fielded by an attacker fleet'
-      );
-      expect(state.fleets[1].shipTypes).toEqual([]);
-    });
-
-    test('rejects structures unavailable to the selected faction', () => {
+  describe('addOrSwapShipPreset', () => {
+    test('rejects ships unavailable to the selected faction', () => {
       setFleetFaction('fleet-0', 'exiles');
+      setFleetFaction('fleet-1', 'rho-indi');
 
-      expect(() => addShipType('fleet-0', ShipType.Starbase)).toThrow();
       expect(addOrSwapShipPreset('fleet-0', 'starbase')).toBeNull();
       expect(addOrSwapShipPreset('fleet-0', 'orbital')?.type).toBe(
         ShipType.Orbital
       );
-    });
-
-    test('rejects dreadnoughts for Rho Indi fleets', () => {
-      setFleetFaction('fleet-1', 'rho-indi');
-
-      expect(() => addShipType('fleet-1', ShipType.Dreadnought)).toThrow();
       expect(addOrSwapShipPreset('fleet-1', 'dreadnought')).toBeNull();
-      expect(state.fleets[1].shipTypes).toEqual([]);
     });
 
-    test('swaps a duplicate type in place and enforces its quantity limit', () => {
-      const first = addShipType(
-        'fleet-0',
-        ShipType.Interceptor,
-        { hull: 1 },
-        2
-      );
-
-      const swapped = addShipType(
-        'fleet-0',
-        ShipType.Interceptor,
-        { hull: 3 },
-        99
-      );
-
-      expect(swapped).toBe(first);
-      expect(state.fleets[0].shipTypes).toHaveLength(1);
-      expect(swapped.quantity).toBe(8);
-      expect(swapped.config).toEqual({ hull: 3 });
-    });
-  });
-
-  describe('addOrSwapShipPreset', () => {
     test('keeps the Antimatter Splitter choice through an NPC round trip', () => {
       addOrSwapShipPreset('fleet-0', 'interceptor');
       toggleAntimatterSplitter('fleet-0');
@@ -205,7 +127,6 @@ describe('State', () => {
       toggleAntimatterSplitter('fleet-0');
       expect(state.fleets[0].antimatterSplitter).toBe(true);
 
-      removeShipType('fleet-0', state.fleets[0].shipTypes[0].id);
       addOrSwapShipPreset('fleet-0', 'interceptor');
       expect(state.fleets[0].shipTypes.map((ship) => ship.type)).toEqual([
         ShipType.Interceptor,
@@ -239,28 +160,10 @@ describe('State', () => {
       unsubscribe();
     });
 
-    test('restores a cached single-variant player ship', () => {
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-      updateShipType('fleet-0', cruiser.id, { quantity: 3 });
-      replaceBlueprintPart('fleet-0', cruiser.id, 1, 'plc');
-      const { blueprint, config } = cruiser;
-      addOrSwapShipPreset('fleet-0', 'ancient');
-
-      const restored = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-
-      expect(restored.quantity).toBe(3);
-      expect(restored.blueprint).toEqual(blueprint!);
-      expect(restored.config).toEqual(config);
-    });
-
-    test('increments a matching NPC pill and swaps variants in place', () => {
+    test('swaps NPC layouts in place, keeping the count', () => {
       const ancient = addOrSwapShipPreset('fleet-0', 'ancient')!;
-      addOrSwapShipPreset('fleet-0', 'ancient', {
-        incrementMatching: true,
-      });
-      addOrSwapShipPreset('fleet-0', 'ancient-wa', {
-        incrementMatching: true,
-      });
+      updateShipType('fleet-0', ancient.id, { quantity: 2 });
+      addOrSwapShipPreset('fleet-0', 'ancient-wa');
 
       expect(state.fleets[0].shipTypes).toHaveLength(1);
       expect(state.fleets[0].shipTypes[0]).toBe(ancient);
@@ -284,7 +187,7 @@ describe('State', () => {
       expect(ship.quantity).toBe(5);
 
       updateShipType('fleet-0', ship.id, { quantity: 99 });
-      expect(ship.quantity).toBe(8);
+      expect(ship.quantity).toBe(MAX_SHIP_QUANTITY);
     });
 
     test('only applies quantity from an update', () => {
@@ -384,42 +287,12 @@ describe('State', () => {
       expect(ship.blueprint?.slots[3]).toBeNull();
     });
 
-    test('keeps each discovery and Muon Source unique within a fleet', () => {
-      const interceptor = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-      expect(replaceBlueprintPart('fleet-0', interceptor.id, 2, 'shh')).toBe(
-        true
-      );
-      expect(replaceBlueprintPart('fleet-0', cruiser.id, 2, 'shh')).toBe(false);
-      expect(findBlueprintPartUse('fleet-0', 'shh')?.shipId).toBe(
-        interceptor.id
-      );
-
-      expect(setBlueprintMuonSource('fleet-0', interceptor.id, true)).toBe(
-        true
-      );
-      expect(setBlueprintMuonSource('fleet-0', cruiser.id, true)).toBe(false);
-    });
-
-    test('resets a ship to its faction-aware starting blueprint once', () => {
-      setFleetFaction('fleet-0', 'planta');
-      const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-      replaceBlueprintPart('fleet-0', ship.id, 0, 'anc');
-      setBlueprintMuonSource('fleet-0', ship.id, true);
-      let changes = 0;
-      const unsubscribe = onFleetsChanged(() => changes++);
-
-      expect(resetShipBlueprint('fleet-0', ship.id)).toBe(true);
-      expect(ship.blueprint).toEqual({
-        slots: ['nus', 'ioc', 'nud', null],
-        muonSource: false,
-      });
-      expect(ship.config.cannons?.antimatter).toBe(0);
-      expect(changes).toBe(1);
-
-      expect(resetShipBlueprint('fleet-0', ship.id)).toBe(true);
-      expect(changes).toBe(1);
-      unsubscribe();
+    test('lets several ships in a fleet use the same discovery', () => {
+      for (const preset of ['interceptor', 'cruiser'] as const) {
+        const ship = addOrSwapShipPreset('fleet-0', preset)!;
+        expect(replaceBlueprintPart('fleet-0', ship.id, 2, 'shh')).toBe(true);
+        expect(setBlueprintMuonSource('fleet-0', ship.id, true)).toBe(true);
+      }
     });
 
     test('migrates untouched faction tiles but preserves customized slots', () => {
@@ -495,13 +368,19 @@ describe('State', () => {
       first.quantity = 7;
       fleets[0].shipTypes.push(duplicate);
 
-      expect(state.fleets[0].shipTypes).toHaveLength(3);
+      expect(state.fleets[0].shipTypes.map((ship) => ship.type)).toEqual([
+        ShipType.Interceptor,
+        ShipType.Cruiser,
+        ShipType.Dreadnought,
+        ShipType.Starbase,
+        ShipType.Orbital,
+      ]);
       expect(state.fleets[0].shipTypes[0]).not.toBe(first);
       // Loose stats are not a setup: the row gets its starting blueprint.
       expect(state.fleets[0].shipTypes[0]).toEqual({
         id: 'imported-1',
         type: ShipType.Interceptor,
-        quantity: 8,
+        quantity: MAX_SHIP_QUANTITY,
         blueprint: createStartingBlueprint(ShipType.Interceptor),
         config: calculateBlueprint(
           ShipType.Interceptor,
@@ -509,7 +388,11 @@ describe('State', () => {
         ).config,
       });
       expect(state.fleets[0].shipTypes.map((ship) => ship.quantity)).toEqual([
-        8, 1, 1,
+        MAX_SHIP_QUANTITY,
+        0,
+        0,
+        0,
+        0,
       ]);
     });
 
@@ -532,11 +415,11 @@ describe('State', () => {
 
       replaceFleets(fleets);
 
-      expect(state.fleets[0].shipTypes).toEqual([
+      expect(fieldedShips(0)).toEqual([
         expect.objectContaining({
           id: 'imported-starbase',
           type: ShipType.Orbital,
-          quantity: 1,
+          quantity: 3,
           config: expect.objectContaining({ initiative: 0 }),
         }),
       ]);
@@ -544,14 +427,6 @@ describe('State', () => {
   });
 
   describe('fleet metadata', () => {
-    test('updates faction and board color', () => {
-      setFleetFaction('fleet-1', 'rho-indi');
-      setFleetColor('fleet-1', 'blue');
-
-      expect(state.fleets[1].factionId).toBe('rho-indi');
-      expect(state.fleets[1].colorId).toBe('blue');
-    });
-
     test('allows NPC targeting for a player fleet', () => {
       setFleetPlannerType('fleet-1', 'npc');
 
@@ -575,7 +450,7 @@ describe('State', () => {
       expect(orbital.config.initiative).toBe(0);
 
       setFleetFaction('fleet-0', 'terran');
-      expect(state.fleets[0].shipTypes).toEqual([
+      expect(fieldedShips(0)).toEqual([
         expect.objectContaining({
           id: orbital.id,
           type: ShipType.Starbase,
@@ -585,7 +460,7 @@ describe('State', () => {
       ]);
 
       setFleetFaction('fleet-0', 'exiles');
-      expect(state.fleets[0].shipTypes).toEqual([
+      expect(fieldedShips(0)).toEqual([
         expect.objectContaining({
           id: orbital.id,
           type: ShipType.Orbital,
@@ -602,39 +477,9 @@ describe('State', () => {
 
       setFleetFaction('fleet-1', 'rho-indi');
 
-      expect(state.fleets[1].shipTypes.map((ship) => ship.type)).toEqual([
+      expect(fieldedShips(1).map((ship) => ship.type)).toEqual([
         ShipType.Cruiser,
       ]);
-      expect(getCachedShipType('fleet-1', ShipType.Dreadnought)?.quantity).toBe(
-        2
-      );
-    });
-
-    test('migrates an untouched cached blueprint when faction changes', () => {
-      const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-      removeShipType('fleet-1', interceptor.id);
-
-      setFleetFaction('fleet-1', 'orion');
-      const restored = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-
-      expect(restored.config).toMatchObject({
-        shields: 1,
-        initiative: 4,
-        cannons: { ion: 1 },
-      });
-    });
-
-    test('preserves a customized cached blueprint when faction changes', () => {
-      const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-      replaceBlueprintPart('fleet-1', interceptor.id, 2, 'hul');
-      removeShipType('fleet-1', interceptor.id);
-
-      setFleetFaction('fleet-1', 'orion');
-      const restored = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-
-      expect(restored.config.hull).toBe(1);
-      expect(restored.config.shields).toBe(0);
-      expect(restored.config.initiative).toBe(4);
     });
 
     test('preserves a customized blueprint when faction changes', () => {
@@ -647,129 +492,86 @@ describe('State', () => {
       expect(interceptor.config.shields).toBe(0);
       expect(interceptor.config.initiative).toBe(4);
     });
+  });
 
-    test('swaps board colors when another fleet already uses the selected color', () => {
-      setFleetColor('fleet-0', 'green');
-      setFleetColor('fleet-1', 'green');
+  describe('roster', () => {
+    const roster = (fleet: number) =>
+      state.fleets[fleet].shipTypes.map((ship) => [ship.type, ship.quantity]);
 
-      expect(state.fleets[0].colorId).toBe('blue');
-      expect(state.fleets[1].colorId).toBe('green');
-    });
-
-    test('automatic colors follow position when fleets are reordered', () => {
-      moveFleet('fleet-0', 1);
-
-      expect(state.fleets.map((fleet) => fleet.id)).toEqual([
-        'fleet-1',
-        'fleet-0',
+    test('lists every ship a faction can field, in one order', () => {
+      setFleetFaction('fleet-1', 'exiles');
+      expect(roster(1)).toEqual([
+        [ShipType.Interceptor, 0],
+        [ShipType.Cruiser, 0],
+        [ShipType.Dreadnought, 0],
+        [ShipType.Orbital, 0],
       ]);
-      expect(state.fleets.map((fleet) => fleet.colorId)).toEqual([
-        'neutral',
-        'blue',
+
+      setFleetFaction('fleet-1', 'rho-indi');
+      expect(roster(1)).toEqual([
+        [ShipType.Interceptor, 0],
+        [ShipType.Cruiser, 0],
+        [ShipType.Starbase, 0],
       ]);
-      expect(state.fleets.every((fleet) => !fleet.colorIsManual)).toBe(true);
+      expect(state.fleets[1].shipTypes.every((ship) => ship.blueprint)).toBe(
+        true
+      );
     });
 
-    test('a manually selected color stays with its fleet when reordered', () => {
-      setFleetColor('fleet-1', 'green');
-      moveFleet('fleet-1', 0);
-
-      expect(state.fleets.map((fleet) => fleet.id)).toEqual([
-        'fleet-1',
-        'fleet-0',
+    test('fills in around the ships of a link, keeping their counts', () => {
+      replaceFleets(
+        parseBattleHash(
+          battleLink(
+            { ships: [{ preset: 'gcds', quantity: 1 }] },
+            {
+              factionId: 'terran',
+              ships: [
+                { preset: 'starbase', quantity: 1 },
+                { preset: 'cruiser', quantity: 2 },
+              ],
+            }
+          )
+        )!
+      );
+      expect(roster(0)).toEqual([
+        [ShipType.Ancient, 0],
+        [ShipType.Guardian, 0],
+        [ShipType.GCDS, 1],
       ]);
-      expect(state.fleets.map((fleet) => fleet.colorId)).toEqual([
-        'green',
-        'blue',
+      expect(roster(1)).toEqual([
+        [ShipType.Interceptor, 0],
+        [ShipType.Cruiser, 2],
+        [ShipType.Dreadnought, 0],
+        [ShipType.Starbase, 1],
       ]);
-      expect(state.fleets[0].colorIsManual).toBe(true);
-      expect(state.fleets[1].colorIsManual).toBe(false);
     });
 
-    test('unsetting a manual color restores the positional color', () => {
-      setFleetColor('fleet-1', 'red');
-      expect(state.fleets[1].colorIsManual).toBe(true);
-
-      unsetFleetColor('fleet-1');
-
-      expect(state.fleets[1].colorId).toBe('blue');
-      expect(state.fleets[1].colorIsManual).toBe(false);
-    });
-
-    test('sets the defender to neutral while it is an NPC fleet', () => {
-      const ancient = addShipType('fleet-0', ShipType.Ancient);
-
-      expect(state.fleets[0].colorId).toBe('neutral');
-
-      removeShipType('fleet-0', ancient.id);
-
-      expect(state.fleets[0].colorId).toBe('neutral');
-    });
-
-    test('restores the defender player color after temporary NPC ships', () => {
-      setFleetFaction('fleet-0', 'terran');
-      setFleetColor('fleet-0', 'blue');
-
-      const ancient = addShipType('fleet-0', ShipType.Ancient);
-      expect(state.fleets[0].factionId).toBe('terran');
-      expect(state.fleets[0].colorId).toBe('neutral');
-
-      removeShipType('fleet-0', ancient.id);
-      addShipType('fleet-0', ShipType.Interceptor);
-
-      expect(state.fleets[0].factionId).toBe('terran');
-      expect(state.fleets[0].colorId).toBe('blue');
-    });
-
-    test('restores neutral NPC color when the fleet moves out of defender', () => {
-      setFleetColor('fleet-0', 'blue');
-      addShipType('fleet-0', ShipType.Ancient);
-
-      expect(state.fleets[0].colorId).toBe('neutral');
-
-      moveFleet('fleet-0', 1);
-
-      expect(state.fleets[0].id).toBe('fleet-1');
-      expect(state.fleets[1].id).toBe('fleet-0');
-      expect(state.fleets[1].shipTypes).toHaveLength(0);
-      expect(state.fleets[1].colorId).toBe('blue');
-    });
-
-    test('making a fleet defender prunes defender-only ships from attackers', () => {
-      addShipType('fleet-0', ShipType.Ancient);
-      addShipType('fleet-1', ShipType.Cruiser);
-
-      makeFleetDefender('fleet-1');
-
-      expect(state.fleets[0].id).toBe('fleet-1');
-      expect(state.fleets[1].id).toBe('fleet-0');
-      expect(state.fleets[1].shipTypes).toHaveLength(0);
+    test('leaves ships at 0 out of links', () => {
+      setFleetFaction('fleet-1', 'terran');
+      const cruiser = state.fleets[1].shipTypes[1];
+      updateShipType('fleet-1', cruiser.id, { quantity: 1 });
+      expect(
+        parseBattleHash(encodeBattleHash(state.fleets))![1].shipTypes
+      ).toHaveLength(1);
     });
   });
 
-  describe('removeShipType', () => {
-    test('removes ship from fleet', () => {
-      const ship = addShipType('fleet-0', ShipType.Interceptor);
-
-      removeShipType('fleet-0', ship.id);
-
-      expect(state.fleets[0].shipTypes).toHaveLength(0);
-    });
-
-    test('caches the removed ship configuration for the fleet', () => {
-      const ship = addShipType(
-        'fleet-0',
-        ShipType.Dreadnought,
-        { hull: 3, cannons: { plasma: 1 } },
-        2
+  describe('setDefenderSide', () => {
+    test('starts each side fresh', () => {
+      const types = () => state.fleets[0].shipTypes.map((ship) => ship.type);
+      addOrSwapShipPreset('fleet-0', 'cruiser');
+      setDefenderSide('fleet-0', 'npc');
+      expect(types()).toEqual([
+        ShipType.Ancient,
+        ShipType.Guardian,
+        ShipType.GCDS,
+      ]);
+      expect(state.fleets[0].shipTypes.every((ship) => !ship.quantity)).toBe(
+        true
       );
 
-      removeShipType('fleet-0', ship.id);
-
-      expect(getCachedShipType('fleet-0', ShipType.Dreadnought)).toEqual({
-        quantity: 2,
-        config: { hull: 3, cannons: { plasma: 1 } },
-      });
+      setDefenderSide('fleet-0', 'player');
+      expect(types()).toEqual([]);
     });
   });
 
@@ -797,9 +599,8 @@ describe('State', () => {
 
   describe('setSimulationResults', () => {
     test('sets simulation results', () => {
-      const results = monteCarloResults({
-        victoryProbability: { Defender: 0.6, Attacker: 0.4 },
-        timeTaken: 0,
+      const results = simulationResults({
+        victoryProbability: { 'fleet-0': 0.6, 'fleet-1': 0.4 },
       });
 
       setSimulationResults(results);
@@ -809,7 +610,7 @@ describe('State', () => {
 
     test('can set results to null', () => {
       setSimulationResults(
-        monteCarloResults({
+        simulationResults({
           victoryProbability: {},
         })
       );

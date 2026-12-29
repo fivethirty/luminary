@@ -2,7 +2,13 @@ import { test, expect, beforeEach, describe } from 'bun:test';
 import './index';
 import type { ResultsElement } from './index';
 import { addFleet, resetFleets, setSimulationResults, state } from '@ui/state';
-import { exactResults, monteCarloResults } from '@ui/test-helpers';
+import { simulationResults } from '@ui/test-helpers';
+
+function oddsText(element: HTMLElement): (string | null)[] {
+  return Array.from(element.querySelectorAll('.odds-item')).map(
+    (item) => item.textContent
+  );
+}
 
 describe('Results', () => {
   beforeEach(() => {
@@ -13,10 +19,10 @@ describe('Results', () => {
 
   test('displays percentages correctly', () => {
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
-          Defender: 0.753,
-          Attacker: 0.247,
+          'fleet-0': 0.753,
+          'fleet-1': 0.247,
         },
       })
     );
@@ -24,20 +30,16 @@ describe('Results', () => {
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const percentages = Array.from(
-      element.querySelectorAll('.odds-segment')
-    ).map((segment) => segment.getAttribute('aria-label'));
-
-    expect(percentages).toEqual(['Defender: 75.3%', 'Attacker: 24.7%']);
+    expect(oddsText(element)).toEqual(['Defender 75.3%', 'Attacker 24.7%']);
   });
 
   test('omits zero-probability fleets from victory odds', () => {
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
-          Defender: 0.7,
-          Attacker: 0.3,
-          'Attacker 2': 0,
+          'fleet-0': 0.7,
+          'fleet-1': 0.3,
+          'fleet-2': 0,
         },
       })
     );
@@ -45,47 +47,36 @@ describe('Results', () => {
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const names = Array.from(element.querySelectorAll('.odds-segment')).map(
-      (segment) => segment.querySelector('span')?.textContent
-    );
-    const oddsLabels = Array.from(
-      element.querySelectorAll('.odds-segment')
-    ).map((segment) => segment.querySelector('span')?.textContent);
-
-    expect(names).toEqual(['Defender', 'Attacker']);
-    expect(oddsLabels).toEqual(['Defender', 'Attacker']);
+    expect(oddsText(element)).toEqual(['Defender 70.0%', 'Attacker 30.0%']);
   });
 
-  test('compacts low-probability odds strip labels', () => {
+  test('names every outcome with an exact percentage, however small', () => {
     addFleet();
     state.fleets[2].name = 'Attacker 2';
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
-          Defender: 0.92,
-          Attacker: 0.06,
-          'Attacker 2': 0.02,
+          'fleet-0': 0.93,
+          'fleet-1': 0.06,
+          'fleet-2': 0.004,
         },
+        drawProbability: 0.006,
       })
     );
 
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const segments = element.querySelectorAll('.odds-segment');
-    const tightSegment = segments[1];
-    const sliverSegment = segments[2];
-
-    expect(tightSegment.classList.contains('odds-segment--percent-only')).toBe(
-      true
-    );
-    expect(tightSegment.querySelector('strong')?.hidden).toBe(false);
-    expect(tightSegment.querySelector('span')?.hidden).toBe(true);
-
-    expect(sliverSegment.classList.contains('odds-segment--sliver')).toBe(true);
-    expect(sliverSegment.querySelector('strong')?.hidden).toBe(true);
-    expect(sliverSegment.querySelector('span')?.hidden).toBe(true);
-    expect(sliverSegment.getAttribute('aria-label')).toBe('Attacker 2: 2.0%');
+    expect(oddsText(element)).toEqual([
+      'Defender 93.0%',
+      'Attacker 6.0%',
+      'Attacker 2 0.4%',
+      'Draw 0.6%',
+    ]);
+    const widths = Array.from(
+      element.querySelectorAll<HTMLElement>('.odds-bar .odds-segment')
+    ).map((segment) => Number(segment.style.flexGrow));
+    expect(widths).toEqual([0.93, 0.06, 0.004, 0.006]);
   });
 
   test('uses stable IDs and distinct colors when display names collide', () => {
@@ -96,7 +87,7 @@ describe('Results', () => {
       (fleet) => fleet.id
     );
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
           [defenderId]: 0.25,
           [firstAttackerId]: 0.35,
@@ -108,18 +99,18 @@ describe('Results', () => {
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const segments = element.querySelectorAll('.odds-segment');
-    expect(segments[1].classList.contains('attacker-result')).toBe(true);
-    expect(segments[1].classList.contains('attacker-result-2')).toBe(false);
-    expect(segments[2].classList.contains('attacker-result-2')).toBe(true);
+    const segments = element.querySelectorAll('.odds-item');
+    const colors = Array.from(segments, (segment) =>
+      (segment as HTMLElement).style.getPropertyValue('--fleet-result')
+    );
+    expect(new Set(colors).size).toBe(3);
     expect(segments[1].querySelector('span')?.textContent).toBe('Terran');
     expect(segments[2].querySelector('span')?.textContent).toBe('Terran');
   });
 
-  test('applies selected board colors to result segments', () => {
-    state.fleets[1].colorId = 'blue';
+  test('colors outcomes to match the fleet cards', () => {
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
           'fleet-0': 0.25,
           'fleet-1': 0.75,
@@ -131,19 +122,19 @@ describe('Results', () => {
     document.body.appendChild(element);
 
     const attackerSegment = element.querySelectorAll(
-      '.odds-segment'
+      '.odds-item'
     )[1] as HTMLElement;
-    expect(
-      attackerSegment.style.getPropertyValue('--fleet-result-source')
-    ).toBe('#2f6fb7');
+    expect(attackerSegment.style.getPropertyValue('--fleet-result')).toBe(
+      '#6183bb'
+    );
   });
 
   test('displays draw probability when present', () => {
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
-          'Fleet A': 0.4,
-          'Fleet B': 0.35,
+          'fleet-0': 0.4,
+          'fleet-1': 0.35,
         },
         drawProbability: 0.25,
       })
@@ -152,108 +143,40 @@ describe('Results', () => {
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const oddsSegments = element.querySelectorAll('.odds-segment');
-    expect(oddsSegments.length).toBe(3); // 2 fleets + draw
+    const oddsItems = element.querySelectorAll('.odds-item');
+    expect(oddsItems.length).toBe(3); // 2 fleets + draw
 
-    const drawItem = element.querySelector('.odds-segment.draw-result');
+    const drawItem = element.querySelector('.odds-item.draw-result');
     expect(drawItem).not.toBeNull();
 
-    const drawName = drawItem!.querySelector('span')?.textContent;
-    expect(drawName).toBe('Draw');
-
-    expect(drawItem!.getAttribute('aria-label')).toBe('Draw: 25.0%');
+    expect(drawItem!.textContent).toBe('Draw 25.0%');
   });
 
   test('lists the defender first even when results arrive attacker-first', () => {
-    // Default fleets are Defender (fleet 0) and Attacker; the producer here
-    // inserts Attacker first, as the exact path historically did.
     setSimulationResults(
-      exactResults({
+      simulationResults({
         victoryProbability: {
-          Attacker: 0.55,
-          Defender: 0.45,
+          'fleet-1': 0.55,
+          'fleet-0': 0.45,
         },
-        timeTaken: 10,
       })
     );
 
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const names = Array.from(element.querySelectorAll('.odds-segment')).map(
-      (segment) => segment.querySelector('span')?.textContent
+    const names = Array.from(element.querySelectorAll('.odds-item')).map(
+      (item) => item.querySelector('span')?.textContent
     );
     expect(names).toEqual(['Defender', 'Attacker']);
   });
 
-  test('keeps unknown fleet names in insertion order after known fleets', () => {
-    setSimulationResults(
-      exactResults({
-        victoryProbability: {
-          'Detached Fleet B': 0.1,
-          Attacker: 0.3,
-          'Detached Fleet A': 0.2,
-          Defender: 0.4,
-        },
-        timeTaken: 10,
-      })
-    );
-
-    const element = document.createElement('calc-results') as ResultsElement;
-    document.body.appendChild(element);
-
-    const names = Array.from(element.querySelectorAll('.odds-segment')).map(
-      (segment) => segment.querySelector('span')?.textContent
-    );
-    expect(names).toEqual([
-      'Defender',
-      'Attacker',
-      'Detached Fleet B',
-      'Detached Fleet A',
-    ]);
-  });
-
-  test('labels exact and sampled result methods accurately', () => {
-    setSimulationResults(
-      exactResults({
-        victoryProbability: { 'Fleet A': 0.6, 'Fleet B': 0.4 },
-        timeTaken: 42,
-      })
-    );
-
-    const element = document.createElement('calc-results') as ResultsElement;
-    document.body.appendChild(element);
-
-    const label = element.querySelector('.results-time')?.textContent;
-    expect(label).toContain('Exact');
-    expect(label).toContain('deterministic');
-    expect(label).not.toContain('Monte Carlo');
-
-    setSimulationResults(
-      monteCarloResults({
-        victoryProbability: { 'Fleet A': 0.6, 'Fleet B': 0.4 },
-        timeTaken: 42,
-      })
-    );
-
-    const sampledElement = document.createElement(
-      'calc-results'
-    ) as ResultsElement;
-    document.body.appendChild(sampledElement);
-
-    const sampledLabel =
-      sampledElement.querySelector('.results-time')?.textContent;
-    expect(sampledLabel).toContain('Monte Carlo');
-    expect(sampledLabel).toContain('5,000 iterations');
-    expect(sampledLabel).not.toContain('Exact');
-  });
-
   test('hides draw when probability is 0', () => {
     setSimulationResults(
-      monteCarloResults({
+      simulationResults({
         victoryProbability: {
-          'Fleet A': 0.6,
-          'Fleet B': 0.4,
+          'fleet-0': 0.6,
+          'fleet-1': 0.4,
         },
       })
     );
@@ -261,16 +184,16 @@ describe('Results', () => {
     const element = document.createElement('calc-results') as ResultsElement;
     document.body.appendChild(element);
 
-    const drawItem = element.querySelector('.odds-segment.draw-result');
+    const drawItem = element.querySelector('.odds-item.draw-result');
     expect(drawItem).toBeNull();
   });
 
   test('displays expected survivors', () => {
     setSimulationResults(
-      monteCarloResults({
-        victoryProbability: { Defender: 1.0 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 1.0 },
         expectedSurvivors: {
-          Defender: {
+          'fleet-0': {
             Interceptor: 2.5,
             Cruiser: 1.2,
             Dreadnought: 0.8,
@@ -302,14 +225,14 @@ describe('Results', () => {
 
   test('displays survivor composition distribution', () => {
     setSimulationResults(
-      exactResults({
-        victoryProbability: { Defender: 0.35, Attacker: 0.65 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 0.35, 'fleet-1': 0.65 },
         survivorDistribution: [
           {
             probability: 0.42,
             survivors: {
-              Defender: {},
-              Attacker: {
+              'fleet-0': {},
+              'fleet-1': {
                 Interceptor: 2,
                 Starbase: 1,
                 Cruiser: 1,
@@ -321,8 +244,8 @@ describe('Results', () => {
           {
             probability: 0.24,
             survivors: {
-              Defender: { Ancient: 1 },
-              Attacker: {},
+              'fleet-0': { Ancient: 1 },
+              'fleet-1': {},
             },
           },
         ],
@@ -361,7 +284,7 @@ describe('Results', () => {
       (fleet) => fleet.id
     );
     setSimulationResults(
-      exactResults({
+      simulationResults({
         victoryProbability: {
           [defenderId]: 0.2,
           [firstAttackerId]: 0.3,
@@ -386,9 +309,11 @@ describe('Results', () => {
     const row = element.querySelector('#survivor-distribution-tbody tr')!;
     const attackerLabel = row.querySelector('.composition-fleet-label')!;
     const shipLabel = row.querySelector('.composition-ship-label')!;
-    expect(row.classList.contains('attacker-result-2')).toBe(true);
-    expect(attackerLabel.classList.contains('attacker-result-2')).toBe(true);
-    expect(shipLabel.classList.contains('attacker-result-2')).toBe(true);
+    for (const element of [row, attackerLabel, shipLabel]) {
+      expect(
+        (element as HTMLElement).style.getPropertyValue('--fleet-result')
+      ).toBe('#9ece6a');
+    }
     expect(
       attackerLabel.querySelector('.composition-fleet-name')?.textContent
     ).toBe('Attacker');
@@ -402,7 +327,7 @@ describe('Results', () => {
     attacker.factionId = 'eridani';
     attacker.name = 'Eridani Empire';
     setSimulationResults(
-      exactResults({
+      simulationResults({
         survivorDistribution: [
           {
             probability: 1,
@@ -423,19 +348,15 @@ describe('Results', () => {
     );
   });
 
-  test('merges reputation-credit variants into one survivor composition row', () => {
+  test('merges outcomes with the same survivors into one row', () => {
     const [defenderId, attackerId] = state.fleets.map((fleet) => fleet.id);
     setSimulationResults(
-      exactResults({
+      simulationResults({
         survivorDistribution: [
           {
             probability: 0.3,
             survivors: {
               [defenderId]: {},
-              [attackerId]: { Cruiser: 1 },
-            },
-            destroyedShipsCreditedToFleet: {
-              [defenderId]: { Interceptor: 1 },
               [attackerId]: { Cruiser: 1 },
             },
           },
@@ -444,10 +365,6 @@ describe('Results', () => {
             survivors: {
               [defenderId]: {},
               [attackerId]: { Cruiser: 1 },
-            },
-            destroyedShipsCreditedToFleet: {
-              [defenderId]: {},
-              [attackerId]: { Cruiser: 2 },
             },
           },
         ],
@@ -465,7 +382,7 @@ describe('Results', () => {
   test('summarizes material, population, and reputation impact compactly', () => {
     const [defenderId, attackerId] = state.fleets.map((fleet) => fleet.id);
     setSimulationResults(
-      exactResults({
+      simulationResults({
         materialLosses: {
           [defenderId]: {
             totalCost: 13,
@@ -570,11 +487,11 @@ describe('Results', () => {
 
   test('keeps lower-priority outcomes collapsed by default', () => {
     setSimulationResults(
-      exactResults({
+      simulationResults({
         survivorDistribution: [
           {
             probability: 1,
-            survivors: { Attacker: { Interceptor: 1 } },
+            survivors: { 'fleet-1': { Interceptor: 1 } },
           },
         ],
       })
@@ -602,7 +519,7 @@ describe('Results', () => {
   });
 
   test('remembers whether detailed outcomes is expanded across results', () => {
-    setSimulationResults(exactResults());
+    setSimulationResults(simulationResults());
     const firstElement = document.createElement(
       'calc-results'
     ) as ResultsElement;
@@ -614,7 +531,7 @@ describe('Results', () => {
     firstDetails.open = true;
     firstDetails.dispatchEvent(new Event('toggle'));
 
-    setSimulationResults(exactResults({ drawProbability: 0.1 }));
+    setSimulationResults(simulationResults({ drawProbability: 0.1 }));
     firstElement.remove();
     const nextElement = document.createElement(
       'calc-results'
@@ -654,7 +571,7 @@ describe('Results', () => {
       }));
 
     setSimulationResults(
-      exactResults({
+      simulationResults({
         populationBombardment: {
           byAttacker: {
             [firstAttackerId]: buckets(0.2),
@@ -691,11 +608,11 @@ describe('Results', () => {
 
   test('hides survivors section when no survivors', () => {
     setSimulationResults(
-      monteCarloResults({
-        victoryProbability: { 'Fleet A': 0.5, 'Fleet B': 0.5 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 0.5, 'fleet-1': 0.5 },
         expectedSurvivors: {
-          'Fleet A': {},
-          'Fleet B': {},
+          'fleet-0': {},
+          'fleet-1': {},
         },
       })
     );
@@ -711,10 +628,10 @@ describe('Results', () => {
 
   test('filters out ships with 0 survivors', () => {
     setSimulationResults(
-      monteCarloResults({
-        victoryProbability: { Fleet: 1.0 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 1.0 },
         expectedSurvivors: {
-          Fleet: {
+          'fleet-0': {
             Interceptor: 2.0,
             Cruiser: 0,
             Dreadnought: 1.0,
