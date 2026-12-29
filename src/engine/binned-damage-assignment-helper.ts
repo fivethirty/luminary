@@ -35,9 +35,10 @@ export class BinnedDamageAssignmentHelper {
   private readonly dpsDamagePlanner: AbstractDamagePlanner =
     new DpsRemovalDamagePlanner();
 
-  // Finds the highest-scoring way to split the shots. A ship's score does not
-  // depend on the damage to other ships, so it works through one ship at a time
-  // and only has to remember which shots are left.
+  // Simulated battles repeat the same few thousand decisions, so each answer is
+  // kept: the damage to each target, by everything the planners read.
+  private readonly known = new Map<string, number[]>();
+
   assignDamage(
     shots: Shot[],
     targetShips: Ship[],
@@ -45,6 +46,45 @@ export class BinnedDamageAssignmentHelper {
     upcomingPhases: Phase[] = [],
     targetShield?: number
   ) {
+    if (shots.length === 0) return;
+    let key = `${damageType}:${targetShield}`;
+    for (const { damage, roll, computers } of shots) {
+      key += `|${damage}${roll}${computers}`;
+    }
+    for (const ship of targetShips) {
+      key += `,${ship.configKey()}@${ship.remainingHP()}`;
+      for (const phase of upcomingPhases) {
+        if (!phase.missilePhase) break;
+        if (phase.ships.includes(ship)) key += '!';
+      }
+    }
+    let damage = this.known.get(key);
+    if (!damage) {
+      [damage] = this.planVolleys(
+        [shots],
+        targetShips,
+        damageType,
+        upcomingPhases,
+        targetShield
+      );
+      this.known.set(key, damage);
+    }
+    targetShips.forEach((ship, i) => ship.takeDamage(damage[i]));
+  }
+
+  // The damage each volley deals to each target. The volleys are different
+  // results of the same dice, so one table answers all of them.
+  //
+  // Finds the highest-scoring way to split the shots. A ship's score does not
+  // depend on the damage to other ships, so it works through one ship at a time
+  // and only has to remember which shots are left.
+  planVolleys(
+    shotLists: Shot[][],
+    targetShips: Ship[],
+    damageType: HeuristicDamageType,
+    upcomingPhases: Phase[],
+    targetShield?: number
+  ): number[][] {
     const planner =
       damageType === DamageType.DPS
         ? this.dpsDamagePlanner
@@ -54,8 +94,7 @@ export class BinnedDamageAssignmentHelper {
       upcomingPhases,
       targetShield
     );
-    const piles = pileShots(shots, ships);
-    if (piles.length === 0) return;
+    const { piles, starts } = pileShots(shotLists, ships);
 
     const scoreDamage = planner.damageScorer(
       ships,
@@ -100,39 +139,56 @@ export class BinnedDamageAssignmentHelper {
       best[i] = current;
     }
 
-    let state = allShots;
-    for (let i = 0; i < ships.length; i++) {
-      const volley = volleys[i].find(
-        (option) =>
-          hasShots(option, state) &&
-          option.score + best[i + 1][state - option.stateDelta] ===
-            best[i][state]
-      )!;
-      ships[i].takeDamage(Math.min(volley.damage, ships[i].remainingHP()));
-      state -= volley.stateDelta;
-    }
+    const positions = ships.map((ship) => targetShips.indexOf(ship));
+    return starts.map((start) => {
+      const damage = new Array<number>(ships.length);
+      let state = start;
+      ships.forEach((ship, i) => {
+        const volley = volleys[i].find(
+          (option) =>
+            hasShots(option, state) &&
+            option.score + best[i + 1][state - option.stateDelta] ===
+              best[i][state]
+        )!;
+        damage[positions[i]] = Math.min(volley.damage, ship.remainingHP());
+        state -= volley.stateDelta;
+      });
+      return damage;
+    });
   }
 }
 
 // Sorted by what the shots can do rather than by roll, so both engines, which
-// may roll differently for the same hits, break ties the same way.
-function pileShots(shots: Shot[], ships: Ship[]): ShotPile[] {
+// may roll differently for the same hits, break ties the same way. Each pile is
+// as big as any volley needs, and `starts` is the state each volley starts from.
+function pileShots(shotLists: Shot[][], ships: Ship[]) {
   const piles = new Map<string, ShotPile>();
-  for (const shot of shots) {
+  const pileOf = (shot: Shot): ShotPile | null => {
     const hits = ships.map((ship) => ship.shotHits(shot));
-    if (!hits.includes(true)) continue;
+    if (!hits.includes(true)) return null;
     const key = `${shot.damage}:${hits.map(Number).join('')}`;
-    const pile = piles.get(key);
-    if (pile) pile.count++;
-    else
-      piles.set(key, {
-        damage: shot.damage,
-        hits,
-        count: 1,
-        stride: 0,
-        left: NONE,
-      });
-  }
+    const pile = piles.get(key) ?? {
+      damage: shot.damage,
+      hits,
+      count: 0,
+      stride: 0,
+      left: NONE,
+    };
+    piles.set(key, pile);
+    return pile;
+  };
+  const known = new Map<number, ShotPile | null>();
+  const counts = shotLists.map((shots) => {
+    const count = new Map<ShotPile, number>();
+    for (const shot of shots) {
+      const key = (shot.computers * 10 + shot.roll) * 10 + shot.damage;
+      let pile = known.get(key);
+      if (pile === undefined) known.set(key, (pile = pileOf(shot)));
+      if (pile) count.set(pile, (count.get(pile) ?? 0) + 1);
+    }
+    for (const [pile, n] of count) pile.count = Math.max(pile.count, n);
+    return count;
+  });
   const reach = ({ hits }: ShotPile) => hits.filter(Boolean).length;
   const sorted = Array.from(piles.values()).sort(
     (a, b) => reach(a) - reach(b) || b.damage - a.damage
@@ -148,7 +204,10 @@ function pileShots(shots: Shot[], ships: Ship[]): ShotPile[] {
       (_, state) => Math.floor(state / pile.stride) % (pile.count + 1)
     );
   }
-  return sorted;
+  const starts = counts.map((count) =>
+    Array.from(count).reduce((state, [pile, n]) => state + n * pile.stride, 0)
+  );
+  return { piles: sorted, starts };
 }
 
 // Every useful way to hit one ship, including not at all. A kill never uses a

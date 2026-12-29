@@ -242,8 +242,6 @@ export class WinProbabilitySolver {
   private readonly start: WorkingState;
   private codeToIndex = new Map<number, number>();
   private terminalCodeToIndex = new Map<number, number>();
-  // Lazily built from codeToIndex for the string-keyed diagnostics API.
-  private keyToIndex: Map<string, number> | null = null;
   private nodeCount = 0;
   private nodeEdgeStart = new Int32Buffer();
   private nodeEdgeEnd = new Int32Buffer();
@@ -374,10 +372,6 @@ export class WinProbabilitySolver {
     return { ok: true, entries, residual, states: this.nodeCount };
   }
 
-  canonicalKey(state: WorkingState): string {
-    return this.model.canonicalKey(state);
-  }
-
   getGraphStats(): SolverGraphStats {
     this.solve();
     const stats: SolverGraphStats = {
@@ -411,10 +405,10 @@ export class WinProbabilitySolver {
     return stats;
   }
 
-  explainDecision(key: string): DecisionExplanation | undefined {
+  explainDecision(state: WorkingState): DecisionExplanation | undefined {
     const solved = this.solve();
     if (!solved.ok) return undefined;
-    const index = this.stringKeyToIndex().get(key);
+    const index = this.codeToIndex.get(this.model.canonicalCode(state));
     if (index === undefined) return undefined;
     const role = this.roleOf(index);
     if (!role) return undefined;
@@ -449,16 +443,6 @@ export class WinProbabilitySolver {
     if (tag === ROLE_A) return 'A';
     if (tag === ROLE_D) return 'D';
     return null;
-  }
-
-  private stringKeyToIndex(): Map<string, number> {
-    if (!this.keyToIndex) {
-      this.keyToIndex = new Map<string, number>();
-      for (const [code, index] of this.codeToIndex) {
-        this.keyToIndex.set(this.model.canonicalKeyFromCode(code), index);
-      }
-    }
-    return this.keyToIndex;
   }
 
   private newNode(): number {

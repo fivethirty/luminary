@@ -559,17 +559,19 @@ describe('BattleModel', () => {
     });
   });
 
-  describe('heuristic assignment memo', () => {
+  describe('transition templates', () => {
     // A warmed model must reproduce what a fresh model computes for a raw
     // roster layout it has never seen. On the canonical-code path the
     // transition template hands out representative HP vectors, so successors
     // are compared canonically; on the raw-key path (a planner ordering that
     // can tie ships of different configurations) templates are disabled and
     // the raw vectors must match exactly.
-    type MemoContexts = Map<string, { groupOrderFree: boolean }>;
-    const memoContexts = (model: BattleModel): MemoContexts =>
-      (model as unknown as { heuristicContexts: MemoContexts })
-        .heuristicContexts;
+    const groupOrderFree = (model: BattleModel): boolean[] =>
+      Array.from(
+        (
+          model as unknown as { groupOrderFree: Map<string, boolean> }
+        ).groupOrderFree.values()
+      );
     const expandJson = (model: BattleModel, state: WorkingState): string =>
       JSON.stringify(model.expand(state, CTX));
     const canonicalExpansion = (
@@ -603,11 +605,7 @@ describe('BattleModel', () => {
       // Warm the memo with the first layout, then replay every other layout
       // of the same per-group HP multisets against a fresh model.
       expandJson(warmed, { hpA, hpB: layouts[0], slot });
-      const contexts = Array.from(memoContexts(warmed).values());
-      expect(contexts.length).toBeGreaterThan(0);
-      for (const context of contexts) {
-        expect(context.groupOrderFree).toBe(expectGroupOrderFree);
-      }
+      expect(groupOrderFree(warmed)).toEqual([expectGroupOrderFree]);
       for (const hpB of layouts.slice(1)) {
         const fresh = new BattleModel(make(), make(), false, false);
         const state: WorkingState = { hpA, hpB, slot };
@@ -797,7 +795,7 @@ describe('BattleModel', () => {
     test('raw-key path: groups that differ only in hull can tie', () => {
       // Same weapons, computers, initiative and type: the DPS ordering ties
       // whenever a hull-1 and a hull-2 cruiser share remaining HP, so the
-      // memo must key on the raw roster HP vector.
+      // states must be expanded one by one.
       const make = (): Ship[] => [
         new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } }),
         ...Array.from(
