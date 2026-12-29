@@ -1,9 +1,4 @@
-import {
-  CombatRunner,
-  DEFAULT_CALIBRATION,
-  type CombatRunResult,
-  type SolverCalibration,
-} from '@calc/combat-runner';
+import { runCombat, type CombatRunResult } from '@calc/combat-runner';
 import { buildEngineFleets, type CombatFleetInput } from '@ui/combat-fleets';
 
 export interface CombatClient {
@@ -16,9 +11,6 @@ export type CombatWorkerRequest = {
   type: 'run';
   requestId: number;
   fleets: CombatFleetInput[];
-  // The latest calibration this client saw; the worker returns the updated
-  // one inside the result's diagnostics.
-  calibration: SolverCalibration;
 };
 
 export type CombatWorkerResponse =
@@ -54,7 +46,7 @@ type ActiveRequest = {
 // Runs combat in a dedicated worker that stays alive between requests, so
 // later requests run on warm code. A request in flight cannot be interrupted,
 // so cancelling it discards that worker and the next request starts a fresh
-// one; the solver calibration lives here and survives that.
+// one.
 export class BrowserCombatClient implements CombatClient {
   private nextRequestId = 0;
   private worker?: Worker;
@@ -64,7 +56,6 @@ export class BrowserCombatClient implements CombatClient {
   private workerHasAnswered = false;
   private workerUnavailable = false;
   private active?: ActiveRequest;
-  private calibration: SolverCalibration = DEFAULT_CALIBRATION;
   private readonly inlineFallback = new InlineCombatClient();
 
   run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult> {
@@ -94,7 +85,6 @@ export class BrowserCombatClient implements CombatClient {
         settle();
         this.workerHasAnswered = true;
         if (event.data.type === 'result') {
-          this.calibration = event.data.result.diagnostics.calibration;
           resolve(event.data.result);
         } else {
           reject(new Error(event.data.message));
@@ -117,7 +107,6 @@ export class BrowserCombatClient implements CombatClient {
         type: 'run',
         requestId,
         fleets: Array.from(fleets),
-        calibration: this.calibration,
       };
       try {
         worker.postMessage(request);
@@ -164,16 +153,11 @@ export class BrowserCombatClient implements CombatClient {
 // main thread.
 export class InlineCombatClient implements CombatClient {
   private generation = 0;
-  private calibration: SolverCalibration = DEFAULT_CALIBRATION;
 
   async run(fleets: readonly CombatFleetInput[]): Promise<CombatRunResult> {
     const generation = ++this.generation;
-    const result = new CombatRunner().run(
-      buildEngineFleets(fleets),
-      this.calibration
-    );
+    const result = runCombat(buildEngineFleets(fleets));
     if (generation !== this.generation) throw new CombatCancelledError();
-    this.calibration = result.diagnostics.calibration;
     return result;
   }
 

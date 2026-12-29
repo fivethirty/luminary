@@ -4,13 +4,7 @@
  *
  *   bun run benchmark:combat -- [runs]
  */
-import {
-  CombatRunner,
-  DEFAULT_CALIBRATION,
-  type CombatRunResult,
-  type CombatTier,
-  type SolverCalibration,
-} from '../src/engine/combat-runner';
+import { runCombat, type CombatRunResult } from '../src/engine/combat-runner';
 import { Fleet } from '../src/engine/fleet';
 import { Ship, ShipConfig, ShipType } from '../src/engine/ship';
 import { BattleModel } from '../src/engine/battle-state';
@@ -93,7 +87,7 @@ const largeMixedGroups: ShipGroup[] = [
   },
 ];
 
-const saturatedWeaponFleetSpecs: FleetSpec[] = [
+const weaponFleetSpecs: FleetSpec[] = [
   { ion: 1 },
   { plasma: 1 },
   { soliton: 1 },
@@ -168,14 +162,14 @@ const scenarios: Scenario[] = [
     })),
   },
   {
-    name: '4 interceptor fleets with equivalent resolved initiative order',
+    name: '4 interceptor fleets at initiative 5, 4, 3, 3',
     fleets: [5, 4, 3, 3].map((initiative, index) => ({
       id: `fleet-${index + 1}`,
       groups: [interceptor(initiative)],
     })),
   },
   {
-    name: '4 interceptor fleets with two resolved initiative orders',
+    name: '4 interceptor fleets at initiative 1, 2, 3, 3',
     fleets: [1, 2, 3, 3].map((initiative, index) => ({
       id: `fleet-${index + 1}`,
       groups: [interceptor(initiative)],
@@ -247,12 +241,12 @@ const scenarios: Scenario[] = [
     true
   ),
   {
-    name: '4 fragile fleets with saturated weapon damage',
-    fleets: saturatedWeaponFleetSpecs,
+    name: '4 fragile fleets with different weapons',
+    fleets: weaponFleetSpecs,
   },
   {
-    name: '4 DPS fleets retain nominal weapon behavior',
-    fleets: saturatedWeaponFleetSpecs.map((fleet) => ({
+    name: '4 fragile Max DPS fleets with different weapons',
+    fleets: weaponFleetSpecs.map((fleet) => ({
       ...fleet,
       id: `dps-${fleet.id}`,
       damageType: DamageType.DPS,
@@ -325,9 +319,6 @@ function mirrorScenario(
 }
 
 const runs = Math.max(1, Number.parseInt(process.argv[2] ?? '3', 10) || 3);
-// Carried across runs like the browser client does, so the device probe runs
-// once (during the first warm-up) and learned rates persist.
-let calibration: SolverCalibration = DEFAULT_CALIBRATION;
 
 for (const scenario of scenarios) {
   // Warm the scenario without including it in the reported samples.
@@ -338,7 +329,6 @@ for (const scenario of scenarios) {
   }
 
   const results = samples.map(({ result }) => result);
-  const preflight = results[0].diagnostics.preflight;
   console.log(
     JSON.stringify({
       scenario: scenario.name,
@@ -347,7 +337,6 @@ for (const scenario of scenarios) {
         samples.map(({ elapsedMillis }) => elapsedMillis),
         1
       ),
-      runTiers: results.map(({ tier }) => tier),
       tierCounts: countValues(results.map(({ tier }) => tier)),
       iterations: summarize(
         results.flatMap(({ iterations }) =>
@@ -377,24 +366,16 @@ for (const scenario of scenarios) {
         shipsPerFleet: scenario.fleets.map(({ groups }) =>
           groups.reduce((total, group) => total + group.count, 0)
         ),
-        preflightStateEstimate: preflight.estimatedStates,
-        preflightOptionEstimate: preflight.estimatedOptions,
-        optimalDecision: results[0].diagnostics.optimalDecision,
-        preflightReason: preflight.reason,
       },
       solverProbe: summarizeSolverProbes(
         samples.flatMap(({ solverProbe }) =>
           solverProbe === undefined ? [] : [solverProbe]
         )
       ),
-      deadlineExceededRuns: results.filter(
-        ({ diagnostics }) => diagnostics.deadlineExceeded
-      ).length,
       terminalCompositions: summarize(
         results.map(({ survivorDistribution }) => survivorDistribution.length),
         0
       ),
-      attempts: aggregateAttempts(results),
     })
   );
 }
@@ -411,9 +392,8 @@ function runScenario(scenario: Scenario, seed: number): BenchmarkSample {
       )
   );
   const startedAt = performance.now();
-  const result = new CombatRunner().run(fleets, calibration);
+  const result = runCombat(fleets);
   const elapsedMillis = performance.now() - startedAt;
-  calibration = result.diagnostics.calibration;
   return {
     elapsedMillis,
     result,
@@ -512,73 +492,6 @@ function countValues(values: string[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1;
   return counts;
-}
-
-function aggregateAttempts(results: CombatRunResult[]) {
-  const tiers: CombatTier[] = ['exact-optimal', 'exact-dps', 'monte-carlo-dps'];
-  return Object.fromEntries(
-    tiers.flatMap((tier) => {
-      const attempts = results.flatMap(({ diagnostics }) =>
-        diagnostics.attempts.filter((attempt) => attempt.tier === tier)
-      );
-      if (attempts.length === 0) return [];
-      return [
-        [
-          tier,
-          {
-            statuses: countValues(attempts.map(({ status }) => status)),
-            elapsedMillis: summarize(
-              attempts.map(({ elapsedMillis }) => elapsedMillis),
-              1
-            ),
-            reasons: countValues(
-              attempts.flatMap(({ reason }) => (reason ? [reason] : []))
-            ),
-            exactEngagements: summarizeExactEngagements(
-              attempts.flatMap(({ exactDiagnostics }) =>
-                exactDiagnostics === undefined ? [] : [exactDiagnostics]
-              )
-            ),
-          },
-        ],
-      ];
-    })
-  );
-}
-
-function summarizeExactEngagements(
-  diagnostics: Array<{
-    engagementRequests: number;
-    engagementSolves: number;
-    engagementCacheHits: number;
-  }>
-) {
-  if (diagnostics.length === 0) return undefined;
-  return {
-    requests: summarize(
-      diagnostics.map(({ engagementRequests }) => engagementRequests),
-      0
-    ),
-    solves: summarize(
-      diagnostics.map(({ engagementSolves }) => engagementSolves),
-      0
-    ),
-    cacheHits: summarize(
-      diagnostics.map(({ engagementCacheHits }) => engagementCacheHits),
-      0
-    ),
-    avoidedSolves: summarize(
-      diagnostics.map(
-        ({ engagementRequests, engagementSolves }) =>
-          engagementRequests - engagementSolves
-      ),
-      0
-    ),
-    countsConsistent: diagnostics.every(
-      ({ engagementRequests, engagementSolves, engagementCacheHits }) =>
-        engagementRequests === engagementSolves + engagementCacheHits
-    ),
-  };
 }
 
 function round(value: number, digits: number): number {

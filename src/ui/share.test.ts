@@ -73,6 +73,15 @@ function battle(): FleetState[] {
   ];
 }
 
+/** Opens a link, and returns its fleets with the ships that fight. */
+function open(hash: string): FleetState[] {
+  replaceFleets(parseBattleHash(hash)!);
+  return state.fleets.map((entry) => ({
+    ...entry,
+    shipTypes: entry.shipTypes.filter((ship) => ship.quantity > 0),
+  }));
+}
+
 describe('encodeBattleHash', () => {
   test('produces a short URL-safe hash', () => {
     const hash = encodeBattleHash(battle());
@@ -98,9 +107,9 @@ describe('encodeBattleHash', () => {
     );
     const hash = encodeBattleHash(fleets);
     expect(hash.length).toBeLessThan(110);
-    expect(
-      parseBattleHash(hash)!.map((entry) => entry.shipTypes[0].blueprint)
-    ).toEqual(fleets.map(() => ({ slots, muonSource: true })));
+    expect(open(hash).map((entry) => entry.shipTypes[0].blueprint)).toEqual(
+      fleets.map(() => ({ slots, muonSource: true }))
+    );
   });
 
   test('names an NPC variant when the config matches it exactly', () => {
@@ -115,7 +124,7 @@ describe('encodeBattleHash', () => {
       cannons: { ion: 0, plasma: 2, soliton: 0, antimatter: 0 },
       missiles: { ion: 0, plasma: 0, soliton: 0, antimatter: 0 },
     };
-    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
+    const decoded = open(encodeBattleHash(fleets));
     const [guardian] = decoded[0].shipTypes;
     expect(matchShipPreset(guardian.type, guardian.config)).toBe('guardian-wa');
   });
@@ -125,7 +134,7 @@ describe('encodeBattleHash', () => {
     fleets[1].plannerType = 'npc';
 
     const hash = encodeBattleHash(fleets);
-    expect(parseBattleHash(hash)?.[1].plannerType).toBe('npc');
+    expect(open(hash)[1].plannerType).toBe('npc');
   });
 
   test('returns an empty string when there is nothing to share', () => {
@@ -148,7 +157,7 @@ describe('encodeBattleHash', () => {
         ],
       })
     );
-    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
+    const decoded = open(encodeBattleHash(fleets));
     expect(decoded[2].shipTypes[0]).toMatchObject({
       type: ShipType.Interceptor,
       quantity: 4,
@@ -161,7 +170,7 @@ describe('encodeBattleHash', () => {
       fleet({ id: 'fleet-1', factionId: 'rho-indi' }),
     ];
 
-    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
+    const decoded = open(encodeBattleHash(fleets));
     expect(decoded.map((entry) => entry.factionId)).toEqual([
       'terran',
       'rho-indi',
@@ -188,7 +197,7 @@ describe('encodeBattleHash', () => {
     }
 
     const hash = encodeBattleHash(fleets);
-    expect(parseBattleHash(hash)).toHaveLength(7);
+    expect(open(hash)).toHaveLength(7);
   });
 
   test('round-trips ordered slots and the external Muon Source', () => {
@@ -204,7 +213,7 @@ describe('encodeBattleHash', () => {
     };
 
     const hash = encodeBattleHash(fleets);
-    const decoded = parseBattleHash(hash)![1].shipTypes[0];
+    const decoded = open(hash)[1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
       calculateBlueprint(ShipType.Cruiser, blueprint).config
@@ -225,7 +234,7 @@ describe('encodeBattleHash', () => {
     };
 
     const hash = encodeBattleHash(fleets);
-    const decoded = parseBattleHash(hash)![1].shipTypes[0];
+    const decoded = open(hash)[1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
       calculateBlueprint(ShipType.Cruiser, blueprint).config
@@ -246,7 +255,7 @@ describe('parseBattleHash', () => {
     const hash = encodeBattleHash(state.fleets);
     expect(hash).not.toBe('');
 
-    replaceFleets(parseBattleHash(hash)!);
+    open(hash);
     expect(isNpcFleet(state.fleets[0])).toBe(true);
     expect(state.fleets[0].shipTypes.map((ship) => ship.quantity)).toEqual([
       0, 0, 0,
@@ -254,29 +263,16 @@ describe('parseBattleHash', () => {
     expect(encodeBattleHash(state.fleets)).toBe(hash);
   });
 
-  test('drops the Antimatter Splitter from NPC fleets', () => {
-    const decoded = parseBattleHash(
-      battleLink(
-        {
-          antimatterSplitter: true,
-          ships: [{ preset: 'guardian-adv', quantity: 1 }],
-        },
-        {
-          antimatterSplitter: true,
-          ships: [{ preset: 'interceptor', quantity: 3 }],
-        }
-      )
-    )!;
-
-    expect(decoded[0].antimatterSplitter).toBe(false);
-    expect(decoded[1].antimatterSplitter).toBe(true);
+  test('leaves the Antimatter Splitter of NPC fleets out of links', () => {
+    const fleets = battle();
+    fleets[0].antimatterSplitter = true;
     expect(
-      parseBattleHash(encodeBattleHash(decoded))![0].antimatterSplitter
-    ).toBe(false);
+      open(encodeBattleHash(fleets)).map((entry) => entry.antimatterSplitter)
+    ).toEqual([false, true]);
   });
 
   test('round-trips a battle', () => {
-    const decoded = parseBattleHash(encodeBattleHash(battle()))!;
+    const decoded = open(encodeBattleHash(battle()));
 
     expect(decoded).toHaveLength(2);
     expect(decoded[0].shipTypes[0].type).toBe(ShipType.Guardian);
@@ -296,9 +292,9 @@ describe('parseBattleHash', () => {
   });
 
   test('expands a preset variant into its full config', () => {
-    const decoded = parseBattleHash(
+    const decoded = open(
       battleLink({ ships: [{ preset: 'ancient-adv', quantity: 2 }] })
-    )!;
+    );
     expect(decoded[0].shipTypes[0].type).toBe(ShipType.Ancient);
     expect(decoded[0].shipTypes[0].quantity).toBe(2);
     expect(decoded[0].shipTypes[0].config.hull).toBe(2);
@@ -306,9 +302,9 @@ describe('parseBattleHash', () => {
   });
 
   test('clamps quantities to the UI limit', () => {
-    const decoded = parseBattleHash(
+    const decoded = open(
       battleLink({ ships: [{ preset: 'guardian', quantity: 16 }] })
-    )!;
+    );
     expect(decoded[0].shipTypes[0].quantity).toBe(
       SHIP_QUANTITY_LIMITS[ShipType.Guardian]
     );
@@ -335,7 +331,7 @@ describe('parseBattleHash', () => {
   });
 
   test('drops NPCs from attacker fleets', () => {
-    const decoded = parseBattleHash(
+    const decoded = open(
       battleLink(
         {},
         {
@@ -346,27 +342,27 @@ describe('parseBattleHash', () => {
           ],
         }
       )
-    )!;
+    );
     expect(decoded[1].shipTypes.map((s) => s.type)).toEqual([
-      ShipType.Starbase,
       ShipType.Cruiser,
+      ShipType.Starbase,
     ]);
   });
 
   test('does not mix player and NPC ships in the defender fleet', () => {
-    const decoded = parseBattleHash(
+    const decoded = open(
       battleLink({
         ships: [
           { preset: 'cruiser', quantity: 1 },
           { preset: 'ancient', quantity: 2 },
         ],
       })
-    )!;
+    );
     expect(decoded[0].shipTypes.map((s) => s.type)).toEqual([ShipType.Cruiser]);
   });
 
   test('drops dreadnoughts from Rho Indi fleets while decoding', () => {
-    const decoded = parseBattleHash(
+    const decoded = open(
       battleLink(
         {},
         {
@@ -377,7 +373,7 @@ describe('parseBattleHash', () => {
           ],
         }
       )
-    )!;
+    );
 
     expect(decoded[1].shipTypes.map((ship) => ship.type)).toEqual([
       ShipType.Cruiser,
@@ -385,12 +381,12 @@ describe('parseBattleHash', () => {
   });
 
   test('reconciles faction-invalid structures while decoding', () => {
-    const exiles = parseBattleHash(
+    const exiles = open(
       battleLink({
         factionId: 'exiles',
         ships: [{ preset: 'starbase', quantity: 3 }],
       })
-    )!;
+    );
     expect(exiles[0].shipTypes).toEqual([
       expect.objectContaining({
         type: ShipType.Orbital,
@@ -399,12 +395,12 @@ describe('parseBattleHash', () => {
       }),
     ]);
 
-    const terran = parseBattleHash(
+    const terran = open(
       battleLink({
         factionId: 'terran',
         ships: [{ preset: 'orbital', quantity: 1 }],
       })
-    )!;
+    );
     expect(terran[0].shipTypes).toEqual([
       expect.objectContaining({
         type: ShipType.Starbase,
@@ -415,7 +411,7 @@ describe('parseBattleHash', () => {
   });
 
   test('falls back to the starting blueprint for parts a ship cannot use', () => {
-    const [defender] = parseBattleHash(
+    const [defender] = open(
       battleLink({
         ships: [
           {
@@ -429,7 +425,7 @@ describe('parseBattleHash', () => {
           },
         ],
       })
-    )!;
+    );
     expect(defender.shipTypes[0].blueprint).toEqual(
       createStartingBlueprint(ShipType.Starbase)
     );
@@ -440,14 +436,14 @@ describe('parseBattleHash', () => {
       { slots: ['nus', 'ioc', 'shh', 'nud'], muonSource: true },
       { slots: ['elc', 'ioc', 'shh', 'nus', 'hul', 'nud'], muonSource: true },
     ];
-    const [defender] = parseBattleHash(
+    const [defender] = open(
       battleLink({
         ships: [
           { preset: 'interceptor', quantity: 1, blueprint: blueprints[0] },
           { preset: 'cruiser', quantity: 1, blueprint: blueprints[1] },
         ],
       })
-    )!;
+    );
     expect(defender.shipTypes.map((ship) => ship.blueprint!)).toEqual(
       blueprints
     );

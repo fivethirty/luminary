@@ -25,7 +25,7 @@ export function methodNote(
     .map((type) => TARGETING_NAMES[type])
     .join(' and ');
 
-  if (result.method === 'monte-carlo') {
+  if (result.tier === 'monte-carlo-dps') {
     const count = result.iterations ?? 0;
     const battles = `${count.toLocaleString('en-US')} simulated ${count === 1 ? 'battle' : 'battles'}`;
     const seconds = (result.timeTaken / 1000).toFixed(1);

@@ -134,28 +134,3 @@ export function incompatibleShipsForType<T extends FleetShip>(
 ): T[] {
   return ships.filter((ship) => !areShipTypesCompatible(ship.type, addedType));
 }
-
-/**
- * Returns the legal first-valid composition for a fleet. Input order matters:
- * after role-invalid ships are removed, the first remaining type determines
- * whether the fleet is a player or NPC fleet; the first row for each ship type
- * owns that type's one fleet configuration.
- */
-export function sanitizeFleetComposition<T extends FleetShip>(
-  ships: readonly T[],
-  isDefender: boolean,
-  factionId?: FactionId
-): T[] {
-  const roleAllowed = ships.filter((ship) =>
-    isShipTypeAllowedForFleet(ship.type, isDefender, factionId)
-  );
-  const first = roleAllowed[0];
-  if (!first) return [];
-  const seenTypes = new Set<ShipTypeValue>();
-  return roleAllowed.filter((ship) => {
-    if (!areShipTypesCompatible(first.type, ship.type)) return false;
-    if (seenTypes.has(ship.type)) return false;
-    seenTypes.add(ship.type);
-    return true;
-  });
-}
