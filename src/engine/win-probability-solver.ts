@@ -148,24 +148,6 @@ export type TerminalDistributionResult = {
   states: number;
 };
 
-export type SolverGraphStats = {
-  states: number;
-  terminalStates: number;
-  chanceStates: number;
-  attackerDecisionStates: number;
-  defenderDecisionStates: number;
-  chanceOutcomes: number;
-  assignmentOptions: number;
-};
-
-type DecisionExplanation = {
-  role: Role;
-  outcomes: {
-    probability: number;
-    options: { value: number; selected: boolean }[];
-  }[];
-};
-
 // Gaussian elimination with partial pivoting on a dense row-major `size` x
 // `size` matrix; the solution replaces `rhs`. Returns false when a pivot is
 // below EXACT_PIVOT_EPSILON, in which case both arrays are left partially
@@ -247,9 +229,6 @@ export class WinProbabilitySolver {
   private nodeEdgeEnd = new Int32Buffer();
   private nodeRole = new Int32Buffer();
   private nodeTerminal = new Int32Buffer();
-  // Enumerated dice outcomes per node (before duplicate-successor merging),
-  // so work counters report enumeration effort rather than storage.
-  private nodeOutcomes = new Int32Buffer();
   private terminalInfo = new Map<number, TerminalInfo>();
   private edgeProb = new Float64Buffer();
   private edgeOptionStart = new Int32Buffer();
@@ -372,72 +351,6 @@ export class WinProbabilitySolver {
     return { ok: true, entries, residual, states: this.nodeCount };
   }
 
-  getGraphStats(): SolverGraphStats {
-    this.solve();
-    const stats: SolverGraphStats = {
-      states: this.nodeCount,
-      terminalStates: 0,
-      chanceStates: 0,
-      attackerDecisionStates: 0,
-      defenderDecisionStates: 0,
-      chanceOutcomes: 0,
-      assignmentOptions: 0,
-    };
-    const role = this.nodeRole.data;
-    const terminal = this.nodeTerminal.data;
-    const outcomes = this.nodeOutcomes.data;
-    const edgeStart = this.nodeEdgeStart.data;
-    const edgeEnd = this.nodeEdgeEnd.data;
-    const optionStart = this.edgeOptionStart.data;
-    for (let i = 0; i < this.nodeCount; i++) {
-      if (terminal[i] !== TERMINAL_NONE) stats.terminalStates++;
-      else if (role[i] === ROLE_A) stats.attackerDecisionStates++;
-      else if (role[i] === ROLE_D) stats.defenderDecisionStates++;
-      else stats.chanceStates++;
-      stats.chanceOutcomes += outcomes[i];
-      // Chance edges that merged several outcomes still count each outcome's
-      // single assignment; decision edges count their candidate lists.
-      stats.assignmentOptions +=
-        role[i] === ROLE_NONE
-          ? outcomes[i]
-          : optionStart[edgeEnd[i]] - optionStart[edgeStart[i]];
-    }
-    return stats;
-  }
-
-  explainDecision(state: WorkingState): DecisionExplanation | undefined {
-    const solved = this.solve();
-    if (!solved.ok) return undefined;
-    const index = this.codeToIndex.get(this.model.canonicalCode(state));
-    if (index === undefined) return undefined;
-    const role = this.roleOf(index);
-    if (!role) return undefined;
-
-    const outcomes: DecisionExplanation['outcomes'] = [];
-    const optionStart = this.edgeOptionStart.data;
-    const optionNode = this.optionNode.data;
-    for (
-      let e = this.nodeEdgeStart.data[index];
-      e < this.nodeEdgeEnd.data[index];
-      e++
-    ) {
-      const selected = this.chooseOption(
-        optionStart[e],
-        optionStart[e + 1],
-        role
-      );
-      const options: { value: number; selected: boolean }[] = [];
-      for (let o = optionStart[e]; o < optionStart[e + 1]; o++) {
-        options.push({
-          value: this.values[optionNode[o]],
-          selected: optionNode[o] === selected,
-        });
-      }
-      outcomes.push({ probability: this.edgeProb.data[e], options });
-    }
-    return { role, outcomes };
-  }
-
   private roleOf(index: number): Role | null {
     const tag = this.nodeRole.data[index];
     if (tag === ROLE_A) return 'A';
@@ -454,7 +367,6 @@ export class WinProbabilitySolver {
     this.nodeEdgeEnd.push(0);
     this.nodeRole.push(ROLE_NONE);
     this.nodeTerminal.push(TERMINAL_NONE);
-    this.nodeOutcomes.push(0);
     return idx;
   }
 
@@ -531,7 +443,6 @@ export class WinProbabilitySolver {
         this.edgeOptionStart.push(this.optionNode.length);
       }
       this.nodeEdgeEnd.data[idx] = this.edgeProb.length;
-      this.nodeOutcomes.data[idx] = exp.edges.length;
       this.nodeRole.data[idx] =
         exp.decisionRole === 'A'
           ? ROLE_A

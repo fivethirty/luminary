@@ -28,7 +28,11 @@ beforeAll(async () => {
       );
     },
   });
-}, TIMEOUT);
+  // Chrome can be slow to start on GitHub, so do it outside the first test.
+  view = new Bun.WebView();
+  await view.navigate(`http://localhost:${server.port}/`);
+  view.close();
+}, 60_000);
 
 afterAll(async () => {
   await server.stop(true);

@@ -37,11 +37,10 @@ describe('WinProbabilitySolver (minimax mode)', () => {
       perspective: 'A',
       assignments: 'policy',
     }).solve();
-    const optimalAttackerSolver = new WinProbabilitySolver(model, {
+    const optimalAttacker = new WinProbabilitySolver(model, {
       perspective: 'A',
       assignments: 'minimax',
-    });
-    const optimalAttacker = optimalAttackerSolver.solve();
+    }).solve();
     const optimalDefender = new WinProbabilitySolver(model, {
       perspective: 'D',
       assignments: 'minimax',
@@ -56,21 +55,5 @@ describe('WinProbabilitySolver (minimax mode)', () => {
     expect(
       optimalAttacker.winProbability + optimalDefender.winProbability
     ).toBeCloseTo(1, 9);
-
-    const stats = optimalAttackerSolver.getGraphStats();
-    expect(stats.attackerDecisionStates).toBeGreaterThan(0);
-    expect(stats.defenderDecisionStates).toBeGreaterThan(0);
-
-    const decision = optimalAttackerSolver.explainDecision(
-      model.initialState()
-    );
-    expect(decision?.role).toBe('A');
-    expect(decision?.outcomes.length).toBeGreaterThan(0);
-    expect(
-      decision?.outcomes.every(
-        (outcome) =>
-          outcome.options.filter((option) => option.selected).length === 1
-      )
-    ).toBe(true);
   });
 });
