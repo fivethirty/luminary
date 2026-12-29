@@ -73,7 +73,6 @@ function battle(): FleetState[] {
   ];
 }
 
-/** Opens a link, and returns its fleets with the ships that fight. */
 function open(hash: string): FleetState[] {
   replaceFleets(parseBattleHash(hash)!);
   return state.fleets.map((entry) => ({

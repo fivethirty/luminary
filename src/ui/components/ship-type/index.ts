@@ -41,14 +41,12 @@ const SHIP_TILE_IMAGES: Partial<Record<ShipDropdownOption, string>> = {
 };
 preloadImages(Object.values(SHIP_TILE_IMAGES));
 
-/** An NPC ship: fixed tile artwork plus quantity and version. Player ships use blueprints. */
 export class ShipTypeElement extends HTMLElement {
   shipType!: ShipTypeConfig;
   fleetId!: string;
 
   connectedCallback() {
     this.innerHTML = html;
-    // The base version, whose name is the ship's own.
     const shipName = SHIP_NAMES[presetKeysForType(this.shipType.type)[0]];
 
     this.querySelector('.ship-name')!.textContent = shipName;
@@ -71,7 +69,6 @@ export class ShipTypeElement extends HTMLElement {
     image.decoding = 'sync';
   }
 
-  // The options are in the order of each type's presets.
   private bindVersion(shipName: string) {
     const presets = presetKeysForType(this.shipType.type);
     const select = this.querySelector('.version-select') as HTMLSelectElement;

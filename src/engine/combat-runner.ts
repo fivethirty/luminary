@@ -8,7 +8,6 @@ import { DEFAULT_CAPS } from './win-probability-solver';
 export type CombatRunResult = CombatOutcomeSummary & {
   tier: 'exact-optimal' | 'exact-dps' | 'monte-carlo-dps';
   timeTaken: number;
-  /** How many battles were simulated, if the odds are an estimate. */
   iterations?: number;
 };
 
@@ -31,9 +30,8 @@ const DEFAULT_DEPENDENCIES = {
 type Dependencies = Partial<typeof DEFAULT_DEPENDENCIES>;
 
 /**
- * Solves the battle exactly with Max DPS targeting, then with Optimal if a
- * fleet asked for it and it finishes in the time left. Returns null if the
- * first solve fails. Results are keyed by `Fleet.name`, so names must be unique.
+ * Tries Max DPS first, then Optimal in the time left. Null if Max DPS fails.
+ * Results are keyed by `Fleet.name`, so names must be unique.
  */
 export function solveCombat(
   fleets: Fleet[],
@@ -58,7 +56,7 @@ export function solveCombat(
   return solve(fleets, 'exact-optimal') ?? dps;
 }
 
-/** Estimates the odds by simulating, with Max DPS in place of Optimal. */
+/** There is no simulated Optimal, so it uses Max DPS. */
 export function estimateCombat(
   fleets: Fleet[],
   dependencies: Dependencies = {}
@@ -76,7 +74,7 @@ export function estimateCombat(
   };
 }
 
-/** Estimates only if solving fails. The browser starts both at once instead. */
+/** The browser starts both at once instead. */
 export function runCombat(
   fleets: Fleet[],
   dependencies: Dependencies = {}

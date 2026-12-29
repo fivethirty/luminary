@@ -26,8 +26,7 @@ export class ResultsElement extends HTMLElement {
     this.render();
   }
 
-  // No scrolling here: results re-render on every auto-simulate, and yanking
-  // the viewport mid-edit would fight the user.
+  // Does not scroll, since results update while editing.
   render() {
     const results = state.simulationResults;
     const card = this.querySelector('.results-card')!;
@@ -49,7 +48,6 @@ export class ResultsElement extends HTMLElement {
     this.renderSurvivors(results);
   }
 
-  // The same card before there are odds: every fleet, with dashes for numbers.
   private renderEmpty() {
     const list = this.querySelector('.odds-list')!;
     const grid = this.querySelector('#survivors-grid')!;
@@ -143,8 +141,6 @@ export class ResultsElement extends HTMLElement {
     }, 1500);
   }
 
-  // A stacked bar with every outcome named underneath, so small chances keep
-  // their label and the same layout works at any width.
   private renderWinPercentages(results: SimulationResults) {
     const bar = this.querySelector('.odds-bar')!;
     const list = this.querySelector('.odds-list')!;
@@ -400,9 +396,7 @@ export class ResultsElement extends HTMLElement {
     }
   }
 
-  // Orders entries by the fleets' on-screen order (defender is fleet 0, so it
-  // always lists first), regardless of the order the result producer used.
-  // Keys not found in the fleet list keep their insertion order at the end.
+  // In on-screen order, with unknown fleets last.
   private orderedByFleet<T>(byFleet: Record<string, T>): [string, T][] {
     return Object.entries(byFleet)
       .map((entry, index) => ({ entry, index }))
@@ -499,7 +493,6 @@ export class ResultsElement extends HTMLElement {
     return row;
   }
 
-  // A fleet with no survivors to show lists its ships with dashes instead.
   private createSurvivorCard(
     fleetKey: string,
     survivors: Record<string, number> = {}

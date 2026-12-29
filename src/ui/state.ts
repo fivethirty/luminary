@@ -46,7 +46,6 @@ export interface ShipTypeConfig {
   blueprint?: ShipBlueprint;
 }
 
-/** Who a defender fleet belongs to: a player, or the game's own ships. */
 type DefenderSide = 'player' | 'npc';
 
 export type PlannerType = 'npc' | 'dps' | 'optimal';
@@ -57,17 +56,13 @@ export interface FleetState {
   shipTypes: ShipTypeConfig[];
   factionId?: FactionId;
   antimatterSplitter: boolean;
-  // How this (player) fleet plans damage assignment:
-  //  - 'dps': remove the most enemy firepower per assignment
-  //  - 'optimal': play the exactly-solved optimal assignment (default)
   plannerType: PlannerType;
 }
 
 const DEFAULT_SECTOR_POPULATION = 2;
 
 export interface SimulationResults {
-  // All fleet-keyed result maps use FleetState.id. Names are presentation and
-  // may change or collide; views resolve IDs to current display labels.
+  // Keyed by FleetState.id, because names can change or match.
   victoryProbability: Record<string, number>;
   drawProbability: number;
   expectedSurvivors: Record<string, Record<string, number>>;
@@ -75,7 +70,6 @@ export interface SimulationResults {
   materialLosses: Record<string, FleetMaterialLossSummary>;
   populationBombardment: PopulationBombardmentResult;
   reputationDraws: ReputationDrawDistributionResult;
-  /** How the odds were worked out, in a sentence or two. */
   methodNote: string;
 }
 
@@ -112,8 +106,6 @@ export const state: State = {
   detailedOutcomesExpanded: false,
 };
 
-// Fleet-change subscribers (e.g. the URL sync in app.ts). Every mutation of
-// fleet composition or settings notifies; simulation results do not.
 const fleetChangeListeners = new Set<() => void>();
 
 export function onFleetsChanged(listener: () => void): () => void {
@@ -176,10 +168,6 @@ function createShipTypeConfig(
   };
 }
 
-/**
- * Applies a UI ship preset as one state transaction. Existing variants swap
- * config in place, and incompatible ships are replaced.
- */
 export function addOrSwapShipPreset(
   fleetId: string,
   preset: ShipDropdownOption
@@ -323,8 +311,7 @@ export function resetFleets() {
   notifyFleetsChanged();
 }
 
-// Loads a shared battle, whose fleets use sequential `fleet-<n>` ids from 0.
-// Whatever the rules do not allow is dropped or put right.
+// Drops or fixes whatever the rules do not allow.
 export function replaceFleets(fleets: FleetState[]) {
   state.fleets = fleets.slice(0, MAX_FLEETS).map((fleet) => ({
     ...fleet,
@@ -365,10 +352,7 @@ export function setDetailedOutcomesExpanded(expanded: boolean) {
 
 export function toggleAntimatterSplitter(fleetId: string) {
   const fleet = getFleetById(fleetId);
-  // NPC blueprints never research technologies, so the flag is not a setting
-  // of an NPC fleet: the card hides it, the URL codec drops it and the engine
-  // ignores it. State keeps the player's choice so it survives swapping the
-  // defender to an NPC layout and back.
+  // NPC fleets ignore this, but it is kept for switching back.
   if (isNpcFleet(fleet)) return;
   fleet.antimatterSplitter = !fleet.antimatterSplitter;
   notifyFleetsChanged();
@@ -411,7 +395,6 @@ export function shipBlueprintsEqual(
   );
 }
 
-// Every player ship owns a blueprint, and its combat stats derive from it.
 function reconcileFleetBlueprints(fleet: FleetState) {
   for (const ship of fleet.shipTypes) {
     if (!isBlueprintShipType(ship.type)) continue;
@@ -434,7 +417,6 @@ export function isNpcFleet(fleet: FleetState): boolean {
   return isNpcComposition(fleet.shipTypes);
 }
 
-/** Switches the defender's side. The other side's ships cannot stay. */
 export function setDefenderSide(fleetId: string, side: DefenderSide) {
   const fleet = getFleetById(fleetId);
   if (state.fleets[0] !== fleet || isNpcFleet(fleet) === (side === 'npc')) {
@@ -442,13 +424,11 @@ export function setDefenderSide(fleetId: string, side: DefenderSide) {
   }
 
   fleet.shipTypes = [];
-  // A player's ships depend on the faction, which is chosen next.
   if (side === 'npc') fillRoster(fleet, side);
   notifyFleetsChanged();
 }
 
-// Every ship a fleet can field is always listed, in one order, and a quantity
-// of 0 leaves it out of the battle.
+// Every ship is always listed, and 0 leaves it out of the battle.
 function fillRoster(fleet: FleetState, side?: DefenderSide) {
   const isDefender = state.fleets.indexOf(fleet) === 0;
   side ??= isDefender && isNpcFleet(fleet) ? 'npc' : 'player';

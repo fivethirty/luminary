@@ -20,8 +20,7 @@ export const BattleOutcome = {
 export type Phase = {
   ships: Ship[];
   initiative: number;
-  // The ship type activating in this phase. Battles build one phase per
-  // (initiative, ship type); undefined (planner probes) means every type.
+  // Undefined means every type.
   shipType?: ShipType;
   shootingFleet: Fleet;
   targetFleet: Fleet;
@@ -45,11 +44,8 @@ export class Battle {
     return this.resumeFight(this.getAllPhases());
   }
 
-  // Runs a battle forward from an arbitrary point in its phase queue. `fight`
-  // starts from a freshly built queue. Because missile phases live only in the
-  // queue (a ship never records that it has fired), resuming from a queue that
-  // omits the already-fired missile phases is what prevents missiles firing
-  // twice.
+  // Missile phases exist only in the queue, so a battle resumed without them
+  // does not fire them twice.
   resumeFight(phases: Phase[]): BattleResult {
     while (phases[0]?.missilePhase) {
       const result = this.resolveMissilePhase(phases.shift()!, phases);
@@ -60,10 +56,8 @@ export class Battle {
     while (rounds < MAX_ROUNDS) {
       rounds++;
 
-      // An Engagement Round activates every queued phase once before the
-      // end-of-round heal and stalemate check, so iterate over the queue
-      // length at the start of the round: a phase dropped mid-round (its ship
-      // type destroyed) must not push the last phases into the next round.
+      // Use the length at the start of the round: a phase dropped during it
+      // must not push others into the next.
       const phaseCount = phases.length;
       for (let i = 0; i < phaseCount; i++) {
         const phase = phases.shift()!;
@@ -175,7 +169,7 @@ export class Battle {
     );
     const riftTargetShots = this.convertRiftShotsToShots(rifts, 'targetDamage');
     const riftSelfShots = this.convertRiftShotsToShots(rifts, 'selfDamage');
-    // Assigning self damage to the firing fleet's rift ships in case it shifts the damage assignment logic
+    // First, because it can change which targets are chosen.
     firingFleet.assignRiftSelfDamage(riftSelfShots);
     firingFleet.assignDamage(
       [...cannons, ...riftTargetShots],

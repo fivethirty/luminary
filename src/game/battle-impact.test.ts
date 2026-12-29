@@ -256,9 +256,8 @@ describe('reputation tile draws', () => {
   });
 
   test('uses the engine record of fleets that retreated from their only battle', () => {
-    // After attacker-2 and attacker-3 destroy each other, attacker-1 attacks
-    // the defender fresh and stalemates: only it retreated from
-    // its only battle.
+    // attacker-2 and attacker-3 destroy each other, then attacker-1 stalemates
+    // in its only battle.
     const fleets = [
       fleet('defender', [[ShipType.Starbase, 1]]),
       fleet('attacker-1', [[ShipType.Interceptor, 1]]),

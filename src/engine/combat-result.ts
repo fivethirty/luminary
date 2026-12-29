@@ -3,29 +3,24 @@ import type { Ship, ShipType } from './ship';
 export type ShipCountByType = Partial<Record<ShipType, number>>;
 
 /**
- * Enemy hulls destroyed in engagements involving each fleet. This is tracked
- * at engagement boundaries rather than per shot: every hull lost by one side
- * is credited to the opposing fleet in that engagement.
+ * Every hull one side loses is credited to the other fleet in that engagement.
  */
 export type DestroyedShipsCreditedToFleet = Record<string, ShipCountByType>;
 
 type CombatSurvivorDistributionEntry = {
   probability: number;
-  /** Fleet that retained the sector; null means no fleet remained. */
+  /** Null if no fleet remained. */
   lastFleetStanding?: string | null;
-  /** Every living hull, including fleets that retreated from an engagement. */
+  /** Includes fleets that retreated. */
   survivors: Record<string, ShipCountByType>;
   destroyedShipsCreditedToFleet: DestroyedShipsCreditedToFleet;
   /**
-   * Fleets removed from the sector alive (the stalemate retreat, or the sampled
-   * round cap) by the only engagement they fought in this outcome. The Retreat
-   * Penalty costs them the participation reputation draw; a fleet that fought
-   * an earlier engagement keeps it.
+   * Fleets that retreated from the only engagement they fought, which costs
+   * them a reputation draw.
    */
   retreatedFromOnlyBattle: string[];
 };
 
-/** What a battle comes to, whether solved exactly or simulated. */
 export type CombatOutcomeSummary = {
   lastFleetStanding: Record<string, number>;
   drawPercentage: number;
@@ -41,7 +36,7 @@ export function livingShipCounts(ships: readonly Ship[]): ShipCountByType {
   return counts;
 }
 
-/** The same key for the same counts, whatever order they were added in. */
+/** The same for the same counts, in any order. */
 export function shipCountMapKey(
   countsByFleet: Record<string, ShipCountByType>
 ): string {
@@ -59,7 +54,6 @@ export function shipCountMapKey(
 
 type Outcome = Omit<CombatSurvivorDistributionEntry, 'probability'>;
 
-/** Adds up the ways a battle can end. */
 export class OutcomeTally {
   private readonly tallied = new Map<
     string,
@@ -80,7 +74,6 @@ export class OutcomeTally {
     else this.tallied.set(key, { outcome, weight });
   }
 
-  /** `total` is the weight of everything added. */
   summary(total: number): CombatOutcomeSummary {
     const entries = Array.from(this.tallied.values());
     const wins: Record<string, number> = {};

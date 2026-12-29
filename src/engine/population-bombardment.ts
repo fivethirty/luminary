@@ -3,44 +3,26 @@ import { enumerateSlotOutcomes } from './dice-distribution';
 import { Fleet } from './fleet';
 import { Ship, ShipType, WeaponType } from './ship';
 
-/** The last bucket represents seven or more damage. */
+/** The last bucket is seven or more. */
 export const MAX_POPULATION_DAMAGE_BUCKET = 7;
 
 export type PopulationDamageBucket = {
-  /**
-   * Population Cubes removed, 0..6 exactly and seven or more in the final
-   * bucket: cubes the attack destroys plus cubes lost with defender ships
-   * destroyed in battle.
-   */
+  /** Cubes removed, including those lost with defender ships. */
   damage: number;
   exactProbability: number;
-  /** Probability of removing at least `damage` cubes. */
   atLeastProbability: number;
 };
 
 export type PopulationBombardmentResult = {
-  /** Unconditional damage odds keyed by the final winning attacker's ID. */
+  /** Keyed by the winning attacker's ID. */
   byAttacker: Record<string, PopulationDamageBucket[]>;
 };
 
 type PopulationBombardmentOptions = {
-  /**
-   * Stable ID of the sector defender. Defaults to the first engine fleet, but
-   * may name an omitted empty fleet when the caller filters engine inputs.
-   */
+  /** Defaults to the first fleet. */
   defenderFleetName?: string;
-  /**
-   * Treat an attacker breakthrough as an automatic population wipe. A callback
-   * supports attacker-specific effects without making this engine helper know
-   * about factions or technologies.
-   */
   automaticWipe?: boolean | ((winningFleetName: string) => boolean);
-  /**
-   * Population Cubes carried by each defender ship of a type. A carried cube
-   * leaves with its ship when the ship is destroyed in battle (an Exiles
-   * Orbital returns its cube to the graveyard), so the attack only needs to
-   * destroy the cubes that remain. Sector population counts carried cubes.
-   */
+  /** Cubes carried by each ship of a type, lost when it is destroyed. */
   populationOnDefenderShips?: Partial<Record<ShipType, number>>;
 };
 
@@ -55,15 +37,9 @@ const WEAPON_TYPES = Object.values(WeaponType);
 const SINGLE_DIE_OUTCOME_CAP = 10;
 
 /**
- * Combines terminal combat outcomes with one population-attack roll by the
- * final non-defender fleet. The first fleet is the defender. Probabilities are
- * unconditional within each `byAttacker` row: every other fleet's win, a
- * defender win, and a draw all contribute zero damage to that attacker's row.
- *
- * Eclipse lets every surviving ship fire each non-Missile weapon once against
- * Population Cubes, which have zero Shields. Rift Cannons are included because
- * they are non-Missile weapons; their self-damage does not cancel damage rolled
- * in the same population attack.
+ * Every surviving ship fires each non-Missile weapon once at Population Cubes,
+ * which have no Shields. Rift self-damage does not cancel hits. Each row's odds
+ * include the battles that attacker does not win.
  */
 export function calculatePopulationBombardment(
   fleets: readonly Fleet[],
@@ -136,7 +112,6 @@ export function calculatePopulationBombardment(
   };
 }
 
-// Cubes carried by defender ships that this outcome destroyed.
 function populationLostWithDefenderShips(
   defender: Fleet | undefined,
   outcome: SurvivorComposition,
@@ -200,8 +175,7 @@ function terminalWinner(
     return winner;
   }
 
-  // Backward-compatible fallback for caller-authored outcomes created before
-  // the engine distinguished living retreaters from the fleet holding sector.
+  // Fallback for outcomes that do not say which fleet holds the sector.
   const survivingFleets = fleets.filter(
     (fleet) => survivorCount(outcome.survivors[fleet.name]) > 0
   );
@@ -273,10 +247,7 @@ function survivingShips(
       );
     }
 
-    // Combat summaries intentionally retain counts by hull type rather than
-    // individual ship identity. The browser-state invariant gives one blueprint
-    // per hull type. Guard engine-only callers from silently using an ambiguous
-    // partial survivor count if they construct a fleet that violates it.
+    // Survivors are counted by ship type, so each type must have one blueprint.
     const configCount = new Set(matchingShips.map((ship) => ship.configKey()))
       .size;
     if (configCount > 1 && count < matchingShips.length) {

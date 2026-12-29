@@ -688,7 +688,6 @@ function damageDiceCount(entry: ShipPart): number {
   return (entry.cannons?.length ?? 0) + (entry.missiles?.length ?? 0);
 }
 
-/** The one group a part is listed under, even when it has several stats. */
 function partGroupLabel(entry: ShipPart): PartGroupLabel {
   if (entry.tier === 'homebrew') return 'Homebrew';
   if (entry.drive) return 'Drives';

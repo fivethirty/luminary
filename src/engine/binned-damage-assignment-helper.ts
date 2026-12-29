@@ -15,11 +15,9 @@ type ShotPile = {
   // Shots left in every pile are packed into one number, the "state". This is
   // what one shot of this pile adds to it.
   stride: number;
-  // How many of this pile's shots each state has left.
   left: Uint16Array;
 };
 
-// One way to hit a ship: how many shots to use from each pile.
 type Volley = {
   used: { left: Uint16Array; count: number }[];
   stateDelta: number;
@@ -35,8 +33,7 @@ export class BinnedDamageAssignmentHelper {
   private readonly dpsDamagePlanner: AbstractDamagePlanner =
     new DpsRemovalDamagePlanner();
 
-  // Simulated battles repeat the same few thousand decisions, so each answer is
-  // kept: the damage to each target, by everything the planners read.
+  // Simulated battles repeat the same decisions, so each answer is kept.
   private readonly known = new Map<string, number[]>();
 
   assignDamage(
@@ -72,12 +69,9 @@ export class BinnedDamageAssignmentHelper {
     targetShips.forEach((ship, i) => ship.takeDamage(damage[i]));
   }
 
-  // The damage each volley deals to each target. The volleys are different
-  // results of the same dice, so one table answers all of them.
-  //
-  // Finds the highest-scoring way to split the shots. A ship's score does not
-  // depend on the damage to other ships, so it works through one ship at a time
-  // and only has to remember which shots are left.
+  // The damage each volley deals to each target. A ship's score does not depend
+  // on the others, so it works through one ship at a time and only remembers
+  // which shots are left.
   planVolleys(
     shotLists: Shot[][],
     targetShips: Ship[],
@@ -158,9 +152,8 @@ export class BinnedDamageAssignmentHelper {
   }
 }
 
-// Sorted by what the shots can do rather than by roll, so both engines, which
-// may roll differently for the same hits, break ties the same way. Each pile is
-// as big as any volley needs, and `starts` is the state each volley starts from.
+// Sorted by what shots can do, not by roll, so both engines break ties the same
+// way.
 function pileShots(shotLists: Shot[][], ships: Ship[]) {
   const piles = new Map<string, ShotPile>();
   const pileOf = (shot: Shot): ShotPile | null => {
@@ -210,8 +203,7 @@ function pileShots(shotLists: Shot[][], ships: Ship[]) {
   return { piles: sorted, starts };
 }
 
-// Every useful way to hit one ship, including not at all. A kill never uses a
-// shot it could do without.
+// A kill never uses a shot it could do without.
 function possibleVolleys(
   piles: ShotPile[],
   shipIndex: number,

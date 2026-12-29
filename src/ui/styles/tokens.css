@@ -22,8 +22,6 @@
   --color-artwork-blocked: var(--color-artwork-canvas);
   --shadow-artwork-text: 0 1px 2px rgb(0 0 0 / 90%);
 
-  /* Spacing is intentionally sparse. Prefer a semantic component token below
-     when a control needs something between these steps. */
   --space-2xs: 0.125rem;
   --space-xs: 0.25rem;
   --space-sm: 0.5rem;
@@ -48,7 +46,6 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23c0caf5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5 6 7.5l3-3'/%3E%3C/svg%3E");
   --select-chevron-on-accent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%2316161e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5 6 7.5l3-3'/%3E%3C/svg%3E");
 
-  /* The one side inset a card's header, contents, and footer all share. */
   --card-inset: var(--space-md);
 
   --radius-sm: 0.25rem;
@@ -63,9 +60,7 @@
   --control-padding-block: var(--space-xs);
   --control-padding-inline: 0.75rem;
   --control-disabled-opacity: 0.4;
-  /* A tint of the text color, so it suits any strip a control sits on. */
   --control-hover: color-mix(in srgb, currentColor 16%, transparent);
-  /* The one background for controls in a strip: a darker shade of its color. */
   --control-shade: rgb(12 14 20 / 50%);
   --control-text: var(--color-text-primary);
   --control-shade-on-accent: rgb(12 14 20 / 14%);

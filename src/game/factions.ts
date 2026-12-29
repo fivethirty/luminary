@@ -16,5 +16,4 @@ export const FACTIONS = [
 
 export type FactionId = (typeof FACTIONS)[number]['id'];
 
-// The defender may be the game's own ships instead of a player's species.
 export const ANCIENTS = 'ancients';

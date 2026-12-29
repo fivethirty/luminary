@@ -39,15 +39,9 @@ type OutcomeVariant = {
   probability: number;
   destroyedShipsCreditedToFleet: DestroyedShipsCreditedToFleet;
   retreatedSurvivors: Record<string, ShipCountByType>;
-  // Sorted names of fleets removed alive by the only engagement they fought.
   retreatedFromOnlyBattle: string[];
 };
 
-/**
- * Computes a battle's outcome distribution exactly: instead of sampling dice,
- * every dice outcome's probability is propagated through the state graph, so
- * results carry no sampling noise and are identical on every run.
- */
 export function computeExactCombat(
   fleets: Fleet[],
   caps: SolverCaps = DEFAULT_CAPS
@@ -183,12 +177,10 @@ function solveEngagement(
   caps: SolverCaps,
   models: Map<string, BattleModel>
 ): TerminalDistributionResult {
-  // The sides that choose their own targets.
   const decisionRoles: Role[] = [];
   if (attacker.damageType === DamageType.OPTIMAL) decisionRoles.push('A');
   if (defender.damageType === DamageType.OPTIMAL) decisionRoles.push('D');
-  // A fleet can start an engagement with many different survivors. They share
-  // one model, because it works for any HP.
+  // Survivors start the next engagement at different HP. They share one model.
   const key = `${rosterKey(defender)}|${rosterKey(attacker)}`;
   const model =
     models.get(key) ??
@@ -248,7 +240,7 @@ function mergeBranches(branches: ExactBranch[]): ExactBranch[] {
   return Array.from(merged.values());
 }
 
-// How a fleet fights from here on, whatever it is called.
+// A fleet's state, without its name.
 function fleetKey(fleet: FleetState): string {
   return `${rosterKey(fleet)}@${hpOf(fleet)}`;
 }
@@ -335,8 +327,8 @@ function advanceOutcomeVariants(
   for (const variant of variants.values()) {
     const credits = cloneShipCounts(variant.destroyedShipsCreditedToFleet);
     const retreatedSurvivors = cloneShipCounts(variant.retreatedSurvivors);
-    // A credit key marks a fleet that entered an earlier engagement, so a
-    // fleet retreating now without one leaves its only battle.
+    // A fleet with a credit key has fought before, so this was not its only
+    // battle.
     const retreatedFromOnlyBattle = [
       ...variant.retreatedFromOnlyBattle,
       ...Object.keys(retreatedInEngagement).filter(

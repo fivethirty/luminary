@@ -118,8 +118,7 @@ describe('State', () => {
       toggleAntimatterSplitter('fleet-0');
       expect(state.fleets[0].antimatterSplitter).toBe(true);
 
-      // NPC fleets cannot toggle the technology; the player's choice is kept
-      // (the card hides it, the codec drops it and the engine ignores it).
+      // The player's choice is kept.
       addOrSwapShipPreset('fleet-0', 'guardian-adv');
       expect(state.fleets[0].shipTypes.map((ship) => ship.type)).toEqual([
         ShipType.Guardian,

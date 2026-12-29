@@ -131,7 +131,6 @@ export class ShipBlueprintElement extends HTMLElement {
       `Reset ${this.shipName} to starting parts`
     );
     button.addEventListener('click', () => {
-      // Applying a ship's own preset restores its parts and keeps its count.
       const [preset] = presetKeysForType(this.blueprintType);
       addOrSwapShipPreset(this.fleetId, preset);
       this.renderEditor();
@@ -247,7 +246,7 @@ export class ShipBlueprintElement extends HTMLElement {
     ];
   }
 
-  // Lists the parts that don't use a slot, of which Muon Source is the only one.
+  // Only Muon Source uses no slot.
   private bindExtraSlot() {
     const select = this.querySelector(
       '.extra-slot select'
