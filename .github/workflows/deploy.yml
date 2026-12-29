@@ -35,9 +35,6 @@ jobs:
         with:
           bun-version: 1.5.0
 
-      # A deploy reaches Cloudflare's servers at different times, so a page and
-      # its files can come from different versions. The new files go out first,
-      # then the new page, and both deploys keep the live version's files.
       - name: Build the live version
         env:
           GH_TOKEN: ${{ github.token }}
