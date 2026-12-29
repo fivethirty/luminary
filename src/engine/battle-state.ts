@@ -3,7 +3,7 @@
  * successor construction; WinProbabilitySolver owns graph values and policy.
  */
 import { DamageType } from 'src/constants';
-import { Ship, shipActivations, ShipType, Shot, WeaponDamage } from './ship';
+import { Ship, ShipType, Shot, WeaponDamage } from './ship';
 import { Fleet } from './fleet';
 import { Phase } from './battle';
 import {
@@ -15,22 +15,17 @@ import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
 import { NpcDamagePlanner } from './npc-damage-planner';
 import { enumerateSlotOutcomes, type SlotOutcome } from './dice-distribution';
 import { enumerateCandidates } from './candidate-enumerator';
-import { Terminal, terminalFromSurvival } from './battle-rules';
+import {
+  battleSchedule,
+  healedHp,
+  terminalFromStalemate,
+  terminalFromSurvival,
+  type Role,
+  type Slot,
+  type Terminal,
+} from './battle-rules';
 
-export type Role = 'A' | 'D';
-export type { Terminal } from './battle-rules';
-
-// A slot in the fixed battle schedule (fact 1): one activation of one ship
-// type at one initiative. Missile slots come first (initiative descending,
-// defender before attacker on ties, a fleet's tied types in activation order),
-// then cannon slots in the same order. Missile slots are consumed once; cannon
-// slots repeat cyclically.
-type Slot = {
-  role: Role;
-  initiative: number;
-  shipType: ShipType;
-  missile: boolean;
-};
+export type { Role, Terminal } from './battle-rules';
 
 // Identifies one activation of a fleet's roster, as a phase-tail entry.
 function activationKey(initiative: number, shipType: ShipType): string {
@@ -241,7 +236,10 @@ export class BattleModel {
     );
     this.attacker.opponent = this.defender;
     this.defender.opponent = this.attacker;
-    this.schedule = this.buildSchedule();
+    this.schedule = battleSchedule(
+      this.attacker.templates,
+      this.defender.templates
+    );
     this.numMissileSlots = this.schedule.filter((s) => s.missile).length;
     this.slotTailActivations = this.schedule.map((_, index) =>
       this.targetMissileTailActivations(index)
@@ -346,60 +344,6 @@ export class BattleModel {
   ): DamageType {
     if (!templates.some((ship) => ship.isPlayerShip())) return DamageType.NPC;
     return selected ?? DamageType.DPS;
-  }
-
-  // Mirrors getAllPhases(): each fleet contributes a cannon slot for every
-  // (initiative, ship type) activation and a missile slot for every activation
-  // holding a missile ship; then missiles-first, initiative-descending,
-  // defender-first, a fleet's tied types in activation order.
-  private buildSchedule(): Slot[] {
-    const forFleet = (templates: Ship[], role: Role): Slot[] => {
-      const activations = shipActivations(templates);
-      const cannon: Slot[] = activations.map(({ initiative, shipType }) => ({
-        role,
-        initiative,
-        shipType,
-        missile: false,
-      }));
-      const hasMissiles = templates.some((s) => s.hasMissiles());
-      if (!hasMissiles) return cannon;
-      const missile: Slot[] = activations
-        .filter(({ initiative, shipType }) =>
-          templates.some(
-            (s) =>
-              s.initiative === initiative &&
-              s.type === shipType &&
-              s.hasMissiles()
-          )
-        )
-        .map(({ initiative, shipType }) => ({
-          role,
-          initiative,
-          shipType,
-          missile: true,
-        }));
-      return [...missile, ...cannon];
-    };
-
-    // Defender phases first in the array so the stable sort keeps defender ahead
-    // of attacker on ties (matches battle.ts).
-    const combined = [
-      ...forFleet(this.defender.templates, 'D'),
-      ...forFleet(this.attacker.templates, 'A'),
-    ];
-    return combined
-      .map((slot, index) => ({ slot, index }))
-      .sort((a, b) => {
-        if (a.slot.missile !== b.slot.missile) {
-          return a.slot.missile ? -1 : 1;
-        }
-        if (a.slot.initiative !== b.slot.initiative) {
-          return b.slot.initiative - a.slot.initiative;
-        }
-        // Stable: defender before attacker, then each fleet's activation order.
-        return a.index - b.index;
-      })
-      .map((entry) => entry.slot);
   }
 
   initialState(): WorkingState {
@@ -629,12 +573,11 @@ export class BattleModel {
         // End of a cannon cycle: heal both fleets, then check stalemate.
         hpA = this.applyHeal(this.attacker.templates, hpA);
         hpB = this.applyHeal(this.defender.templates, hpB);
-        if (
-          !this.hasLivingCannon(this.attacker.templates, hpA) &&
-          !this.hasLivingCannon(this.defender.templates, hpB)
-        ) {
-          return { terminal: 'DefenderWins', hpA, hpB };
-        }
+        const stalemate = terminalFromStalemate(
+          this.hasLivingCannon(this.attacker.templates, hpA),
+          this.hasLivingCannon(this.defender.templates, hpB)
+        );
+        if (stalemate) return { terminal: stalemate, hpA, hpB };
         slot = this.numMissileSlots;
       } else {
         slot += 1;
@@ -646,12 +589,9 @@ export class BattleModel {
   }
 
   private applyHeal(templates: Ship[], hp: number[]): number[] {
-    return hp.map((h, i) => {
-      if (h <= 0) return h; // dead ships don't heal
-      const heal = templates[i].heal;
-      if (heal <= 0) return h;
-      return Math.min(templates[i].maxHP(), h + heal);
-    });
+    return hp.map((h, i) =>
+      healedHp(h, templates[i].maxHP(), templates[i].heal)
+    );
   }
 
   private materializeFleet(

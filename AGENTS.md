@@ -10,7 +10,8 @@
 
 ## Contracts
 
-- `Battle` is authoritative for combat. Mirror semantic changes in the exact model
+- Combat rules that both engines need go in `battle-rules.ts`, not in either engine.
+- `Battle` is authoritative for the rest of combat. Mirror semantic changes in the exact model
   (`battle-state.ts`) and add a focused contract test.
 - Share links are short-lived: only the current version opens. Bump `SHARE_VERSION` for any change
   that would make an existing code decode differently, so old links are rejected, not misread. That

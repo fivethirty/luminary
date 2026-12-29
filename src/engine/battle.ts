@@ -1,7 +1,12 @@
 import { DICE_VALUES } from 'src/constants';
 import { Fleet } from './fleet';
 import { RiftShot, Ship, ShipType, Shot } from './ship';
-import { terminalFromSurvival } from './battle-rules';
+import {
+  battleSchedule,
+  terminalFromStalemate,
+  terminalFromSurvival,
+  type Terminal,
+} from './battle-rules';
 
 const MAX_ROUNDS: number = 100;
 export const BattleOutcome = {
@@ -74,79 +79,37 @@ export class Battle {
       this.attacker.heal();
       this.defender.heal();
 
-      if (!this.attacker.hasCannons() && !this.defender.hasCannons()) {
-        return {
-          outcome: BattleOutcome.Defender,
-          victors: this.defender.getLivingShips(),
-        };
-      }
+      const stalemate = terminalFromStalemate(
+        this.attacker.hasCannons(),
+        this.defender.hasCannons()
+      );
+      if (stalemate) return this.toResult(stalemate);
     }
 
-    return {
-      outcome: BattleOutcome.Defender,
-      victors: this.defender.getLivingShips(),
-    };
-  }
-
-  // One phase per (initiative, ship type), so tied ship types of one fleet
-  // roll and assign their dice on separate activations (see shipActivations
-  // for the order of tied types).
-  private getPhasesForFleet({
-    shootingFleet,
-    targetFleet,
-  }: {
-    shootingFleet: Fleet;
-    targetFleet: Fleet;
-  }): Phase[] {
-    const activations = shootingFleet.getActivations();
-    const cannonPhases: Phase[] = activations.map(
-      ({ initiative, shipType }) => ({
-        ships: shootingFleet.getLivingShipsAtInitiative(initiative, shipType),
-        initiative,
-        shipType,
-        shootingFleet,
-        targetFleet,
-        missilePhase: false,
-      })
-    );
-    if (!shootingFleet.hasMissiles()) {
-      return cannonPhases;
-    }
-    const missilePhases: Phase[] = [];
-    for (const { initiative, shipType } of activations) {
-      const missileShips = shootingFleet
-        .getLivingShipsAtInitiative(initiative, shipType)
-        .filter((ship) => ship.hasMissiles());
-      if (missileShips.length === 0) continue;
-      missilePhases.push({
-        ships: missileShips,
-        initiative,
-        shipType,
-        shootingFleet,
-        targetFleet,
-        missilePhase: true,
-      });
-    }
-    return [...missilePhases, ...cannonPhases];
+    return this.toResult('DefenderWins');
   }
 
   private getAllPhases(): Phase[] {
-    const attackerPhases = this.getPhasesForFleet({
-      shootingFleet: this.attacker,
-      targetFleet: this.defender,
-    });
-    const defenderPhases = this.getPhasesForFleet({
-      shootingFleet: this.defender,
-      targetFleet: this.attacker,
-    });
-    // If attacker and defender have the same initiative, defender phases should
-    // come first; the stable sort also keeps each fleet's tied types in
-    // activation order.
-    return [...defenderPhases, ...attackerPhases].sort((a, b) => {
-      if (a.missilePhase !== b.missilePhase) {
-        return a.missilePhase ? -1 : 1; // Missile phase come first
-      }
-      return b.initiative - a.initiative;
+    return battleSchedule(
+      this.attacker.getLivingShips(),
+      this.defender.getLivingShips()
+    ).map(({ role, initiative, shipType, missile }) => {
+      const [shootingFleet, targetFleet] =
+        role === 'A'
+          ? [this.attacker, this.defender]
+          : [this.defender, this.attacker];
+      const ships = shootingFleet.getLivingShipsAtInitiative(
+        initiative,
+        shipType
+      );
+      return {
+        ships: missile ? ships.filter((ship) => ship.hasMissiles()) : ships,
+        initiative,
+        shipType,
+        shootingFleet,
+        targetFleet,
+        missilePhase: missile,
+      };
     });
   }
 
@@ -238,20 +201,23 @@ export class Battle {
       this.attacker.isAlive(),
       this.defender.isAlive()
     );
-    if (terminal === 'Draw')
-      return { outcome: BattleOutcome.Draw, victors: [] };
-    if (terminal === 'DefenderWins') {
-      return {
-        outcome: BattleOutcome.Defender,
-        victors: this.defender.getLivingShips(),
-      };
+    return terminal && this.toResult(terminal);
+  }
+
+  private toResult(terminal: Terminal): BattleResult {
+    switch (terminal) {
+      case 'Draw':
+        return { outcome: BattleOutcome.Draw, victors: [] };
+      case 'DefenderWins':
+        return {
+          outcome: BattleOutcome.Defender,
+          victors: this.defender.getLivingShips(),
+        };
+      case 'AttackerWins':
+        return {
+          outcome: BattleOutcome.Attacker,
+          victors: this.attacker.getLivingShips(),
+        };
     }
-    if (terminal === 'AttackerWins') {
-      return {
-        outcome: BattleOutcome.Attacker,
-        victors: this.attacker.getLivingShips(),
-      };
-    }
-    return null;
   }
 }

@@ -265,11 +265,8 @@ export class BinnedDamageAssignmentHelper {
       upcomingPhases,
       targetShield
     );
-    // The plan is a function of the shots that can land on some target. Dice
-    // that missed every ship (the battle loop forwards them when the shooter's
-    // computers beat the target fleet's lowest shield) must not influence the
-    // result, so the exact model, which passes hits only, and the mutable loop
-    // assign identical damage for identical hits.
+    // Dice that hit no target must not influence the plan, so that the same hits
+    // always give the same damage.
     const sortedShots = damagePlanner
       .optimallySortShots(shots)
       .filter((shot) => sortedShips.some((ship) => ship.shotHits(shot)));
