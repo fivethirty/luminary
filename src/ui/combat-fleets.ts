@@ -21,41 +21,41 @@ export interface CombatFleetInput {
   }>;
 }
 
+/** The ships that take part in the battle. Empty fleets sit out. */
 export function snapshotCombatFleets(
   fleets: readonly FleetState[]
 ): CombatFleetInput[] {
-  return fleets.map((fleet) => ({
-    id: fleet.id,
-    antimatterSplitter: fleet.antimatterSplitter,
-    plannerType: fleet.plannerType,
-    shipTypes: fleet.shipTypes.map((shipType) => ({
-      type: shipType.type,
-      quantity: shipType.quantity,
-      config: cloneShipConfig(shipType.config),
-    })),
-  }));
+  return fleets
+    .map((fleet) => ({
+      id: fleet.id,
+      antimatterSplitter: fleet.antimatterSplitter,
+      plannerType: fleet.plannerType,
+      shipTypes: fleet.shipTypes
+        .filter((shipType) => shipType.quantity > 0)
+        .map((shipType) => ({
+          type: shipType.type,
+          quantity: shipType.quantity,
+          config: cloneShipConfig(shipType.config),
+        })),
+    }))
+    .filter((fleet) => fleet.shipTypes.length > 0);
 }
 
 export function buildEngineFleets(
   fleetInputs: readonly CombatFleetInput[]
 ): Fleet[] {
-  return fleetInputs.flatMap((fleet) => {
-    const ships = fleet.shipTypes.flatMap((shipType) =>
-      Array.from(
-        { length: shipType.quantity },
-        () => new Ship(shipType.type, shipType.config)
-      )
-    );
-
-    if (ships.length === 0) return [];
-
-    return [
+  return fleetInputs.map(
+    (fleet) =>
       new Fleet(
         fleet.id,
-        ships,
+        fleet.shipTypes.flatMap((shipType) =>
+          Array.from(
+            { length: shipType.quantity },
+            () => new Ship(shipType.type, shipType.config)
+          )
+        ),
         fleet.antimatterSplitter,
         PLANNER_TYPE_TO_DAMAGE_TYPE[fleet.plannerType]
-      ),
-    ];
-  });
+      )
+  );
 }
