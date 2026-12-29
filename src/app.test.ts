@@ -234,6 +234,17 @@ test(
     expect(await selected()).toBe('About');
     expect(await js(`${find('#home-content')}.offsetHeight`)).toBe(0);
 
+    for (const home of ['.nav-link[href="/"]', 'h1 a']) {
+      await view.click(home);
+      expect(await address()).toBe(BATTLE);
+      expect(await selected()).toBe('Home');
+      expect(await quantities(1)).toStartWith('3');
+      await view.click(home);
+      expect(await address()).toBe(BATTLE);
+      expect(await quantities(1)).toStartWith('3');
+      await view.click('.main-header a[href="/about"]');
+    }
+
     await reload();
     expect(await text('#about-content h2')).toBe('About');
 
