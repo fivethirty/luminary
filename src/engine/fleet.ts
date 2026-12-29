@@ -1,11 +1,4 @@
-import {
-  RiftShot,
-  Ship,
-  ShipActivation,
-  shipActivations,
-  ShipType,
-  Shot,
-} from './ship';
+import { RiftShot, Ship, ShipType, Shot } from './ship';
 import { BinnedDamageAssignmentHelper } from './binned-damage-assignment-helper';
 import { DamageType } from 'src/constants';
 import { Phase } from './battle';
@@ -16,7 +9,6 @@ export class Fleet {
   private readonly startsWithMixedShields: boolean;
   private readonly minShields: number;
   private readonly initiatives: Set<number>;
-  private readonly activations: ShipActivation[];
   private readonly binnedDamageAssignment = new BinnedDamageAssignmentHelper();
   // Antimatter Splitter is a player technology. NPC blueprints are fixed tiles
   // that never research, so an NPC fleet ignores the flag (as it ignores the
@@ -36,17 +28,10 @@ export class Fleet {
     this.startsWithMixedShields = shields.size > 1;
     this.minShields = Math.min(...this.ships.map((ship) => ship.shields));
     this.initiatives = new Set(this.ships.flatMap((ship) => ship.initiative));
-    this.activations = shipActivations(this.ships);
   }
 
   getInitiatives(): Set<number> {
     return this.initiatives;
-  }
-
-  // Distinct (initiative, ship type) activations of the roster; see
-  // shipActivations.
-  getActivations(): readonly ShipActivation[] {
-    return this.activations;
   }
 
   // The weapon methods fire one activation: the living ships at an initiative,
