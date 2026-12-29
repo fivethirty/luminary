@@ -456,9 +456,11 @@ describe('parseBattleHash', () => {
 
 describe('battleUrl', () => {
   test('builds a full URL from the current location', () => {
-    const url = battleUrl(battle());
-    expect(url.startsWith(window.location.origin)).toBe(true);
-    expect(url).toContain(encodeBattleHash(battle()));
+    const location = { origin: 'https://example.com', pathname: '/' };
+    globalThis.window = { location } as typeof window;
+    expect(battleUrl(battle())).toBe(
+      `https://example.com/${encodeBattleHash(battle())}`
+    );
   });
 });
 
