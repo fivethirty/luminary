@@ -1,4 +1,4 @@
-import type { FactionId, FleetColorId } from '@ui/fleet-metadata';
+import { ANCIENTS, type FactionId } from '@ui/fleet-metadata';
 import {
   createStartingBlueprint,
   isBlueprintShipType,
@@ -10,7 +10,7 @@ import {
 } from '@ui/ship-presets';
 import type { PlannerType } from '@ui/state';
 
-// Packs a battle into a short URL-safe code (share version 4). Fields are
+// Packs a battle into a short URL-safe code (share version 5). Fields are
 // written as fixed-width bit groups and the result is spelled in base64url, six
 // bits per character. Each blueprint slot costs one bit while it holds its
 // starting part and seven once it is changed.
@@ -38,7 +38,7 @@ export const CODE_PRESETS: readonly ShipDropdownOption[] = [
   'gcds-wa',
 ];
 
-export const CODE_FACTIONS: readonly FactionId[] = [
+export const CODE_FACTIONS: readonly CodedFaction[] = [
   '',
   'terran',
   'eridani',
@@ -51,16 +51,7 @@ export const CODE_FACTIONS: readonly FactionId[] = [
   'lyra',
   'exiles',
   'magellan',
-];
-
-export const CODE_COLORS: readonly FleetColorId[] = [
-  'red',
-  'yellow',
-  'green',
-  'blue',
-  'white',
-  'black',
-  'neutral',
+  ANCIENTS,
 ];
 
 const CODE_PLANNERS: readonly PlannerType[] = ['optimal', 'dps', 'npc'];
@@ -78,14 +69,14 @@ export const CODE_PARTS: readonly (string | null)[] = [
   'iotexile',
 ];
 
+// Wider than today's tables need, so entries can be added without a new version.
 const BITS = {
-  fleetCount: 3,
-  faction: 4,
-  color: 3,
-  planner: 2,
-  shipCount: 3,
-  preset: 4,
-  quantity: 3,
+  fleetCount: 4,
+  faction: 5,
+  planner: 3,
+  shipCount: 4,
+  preset: 5,
+  quantity: 4,
   part: 6,
 } as const;
 
@@ -96,10 +87,10 @@ export interface CodedShip {
   blueprint?: ShipBlueprint;
 }
 
+type CodedFaction = FactionId | typeof ANCIENTS;
+
 export interface CodedFleet {
-  factionId: FactionId;
-  /** Set only when the color was chosen by hand. */
-  colorId?: FleetColorId;
+  factionId: CodedFaction;
   antimatterSplitter: boolean;
   plannerType: PlannerType;
   ships: CodedShip[];
@@ -165,8 +156,9 @@ class BitReader {
   }
 }
 
-function startingSlots(preset: ShipDropdownOption, factionId: FactionId) {
-  const { type } = getStartingShipConfig(preset, factionId);
+function startingSlots(preset: ShipDropdownOption, faction: CodedFaction) {
+  const factionId = faction === ANCIENTS ? '' : faction;
+  const { type } = getStartingShipConfig(preset);
   return isBlueprintShipType(type)
     ? createStartingBlueprint(type, factionId).slots
     : null;
@@ -177,10 +169,6 @@ export function encodeBattleCode(fleets: readonly CodedFleet[]): string {
   out.write(fleets.length, BITS.fleetCount);
   for (const fleet of fleets) {
     out.write(CODE_FACTIONS.indexOf(fleet.factionId), BITS.faction);
-    out.flag(fleet.colorId !== undefined);
-    if (fleet.colorId !== undefined) {
-      out.write(CODE_COLORS.indexOf(fleet.colorId), BITS.color);
-    }
     out.flag(fleet.antimatterSplitter);
     out.write(CODE_PLANNERS.indexOf(fleet.plannerType), BITS.planner);
     out.write(fleet.ships.length, BITS.shipCount);
@@ -209,9 +197,6 @@ export function decodeBattleCode(code: string): CodedFleet[] | null {
       { length: input.read(BITS.fleetCount) },
       (): CodedFleet => {
         const factionId = input.entry(CODE_FACTIONS, BITS.faction);
-        const colorId = input.flag()
-          ? input.entry(CODE_COLORS, BITS.color)
-          : undefined;
         const antimatterSplitter = input.flag();
         const plannerType = input.entry(CODE_PLANNERS, BITS.planner);
         const ships = Array.from(
@@ -228,7 +213,7 @@ export function decodeBattleCode(code: string): CodedFleet[] | null {
             return { preset, quantity, blueprint: { slots, muonSource } };
           }
         );
-        return { factionId, colorId, antimatterSplitter, plannerType, ships };
+        return { factionId, antimatterSplitter, plannerType, ships };
       }
     );
     input.finish();

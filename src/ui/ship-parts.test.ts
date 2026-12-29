@@ -4,12 +4,11 @@ import {
   BLUEPRINT_LAYOUTS,
   calculateBlueprint,
   createStartingBlueprint,
-  externalBonusLabels,
   isBlueprintSlotBlocked,
-  partBuckets,
+  partGroups,
   SHIP_PARTS,
+  type BlueprintShipType,
 } from './ship-parts';
-import { getStartingShipConfig } from './ship-presets';
 
 describe('ship parts', () => {
   test('keeps the official inventory counts and identifies homebrew variants', () => {
@@ -141,7 +140,7 @@ describe('ship parts', () => {
     ).toEqual([3, 3, 4, 3]);
   });
 
-  test('derives combat, energy, and drive readouts without enforcing warnings', () => {
+  test('derives combat and energy readouts without enforcing them', () => {
     const interceptor = calculateBlueprint(
       ShipType.Interceptor,
       createStartingBlueprint(ShipType.Interceptor)
@@ -149,14 +148,12 @@ describe('ship parts', () => {
     expect(interceptor.config.initiative).toBe(3);
     expect(interceptor.config.cannons.ion).toBe(1);
     expect(interceptor.energyBalance).toBe(1);
-    expect(interceptor.hasDrive).toBe(true);
 
     const invalid = calculateBlueprint(ShipType.Interceptor, {
       slots: ['anc', null, null, null],
       muonSource: false,
     });
     expect(invalid.energyBalance).toBe(-4);
-    expect(invalid.hasDrive).toBe(false);
     expect(invalid.config.cannons.antimatter).toBe(1);
 
     const plantaBlockedPart = calculateBlueprint(
@@ -184,136 +181,58 @@ describe('ship parts', () => {
   });
 
   test('derives Rho Indi starting blueprints using faction defaults', () => {
-    for (const [type, preset] of [
-      [ShipType.Interceptor, 'interceptor'],
-      [ShipType.Cruiser, 'cruiser'],
-      [ShipType.Starbase, 'starbase'],
-    ] as const) {
-      const blueprint = calculateBlueprint(
+    const config = (type: BlueprintShipType) =>
+      calculateBlueprint(
         type,
         createStartingBlueprint(type, 'rho-indi'),
         'rho-indi'
-      );
-      expect(blueprint.config).toEqual(
-        getStartingShipConfig(preset, 'rho-indi').config
-      );
-    }
-    expect(
-      getStartingShipConfig('interceptor', 'rho-indi').config.initiative
-    ).toBe(4);
-    expect(getStartingShipConfig('cruiser', 'rho-indi').config.initiative).toBe(
-      3
-    );
-  });
-
-  test('duplicates multi-effect parts into every improving bucket', () => {
-    const buckets = new Map(
-      partBuckets(ShipType.Cruiser).map((bucket) => [
-        bucket.id,
-        bucket.parts.map((part) => part.id),
-      ])
-    );
-    expect(buckets.get('computer')).toContain('seh');
-    expect(buckets.get('hull')).toContain('seh');
-    expect(buckets.get('hull')).toContain('ricon');
-    expect(buckets.get('cannon')).toContain('ricon');
-  });
-
-  test('isolates homebrew after every official picker bucket', () => {
-    const buckets = partBuckets(ShipType.Cruiser);
-    const homebrew = buckets.at(-1)!;
-
-    expect(homebrew).toMatchObject({
-      id: 'homebrew',
-      label: 'Homebrew',
-      description: 'Community balance variants',
+      ).config;
+    expect(config(ShipType.Interceptor)).toMatchObject({
+      shields: 1,
+      initiative: 4,
+      cannons: { ion: 1 },
     });
-    expect(homebrew.parts.map((part) => part.id)).toEqual(['imhmod', 'phsmod']);
-    expect(
-      buckets
-        .slice(0, -1)
-        .flatMap((bucket) => bucket.parts)
-        .some((part) => part.tier === 'homebrew')
-    ).toBe(false);
+    expect(config(ShipType.Cruiser)).toMatchObject({
+      hull: 1,
+      computers: 1,
+      shields: 1,
+      initiative: 3,
+      cannons: { ion: 1 },
+    });
+    expect(config(ShipType.Starbase)).toMatchObject({
+      hull: 2,
+      computers: 1,
+      shields: 1,
+      initiative: 4,
+      cannons: { ion: 1 },
+    });
   });
 
-  test('orders picker buckets by their stat and shared tie breakers', () => {
-    const buckets = new Map(
-      partBuckets(ShipType.Cruiser).map((bucket) => [
-        bucket.id,
-        bucket.parts.map((part) => part.id),
+  test('lists every part once, weakest first, with homebrew last', () => {
+    expect(
+      partGroups(ShipType.Cruiser).map(({ label, parts }) => [
+        label,
+        parts.map((part) => part.id).join(' '),
       ])
-    );
-
-    expect(buckets.get('energy')).toEqual([
-      'nod',
-      'ins',
-      'nus',
-      'abs',
-      'fus',
-      'tas',
-      'hyg',
-      'zes',
+    ).toEqual([
+      [
+        'Weapons',
+        'ioc iod iot plc plt socha socan anc rican ricon flm iom plm som anm',
+      ],
+      ['Computers', 'elc poc axc glc'],
+      ['Shields', 'gas abs mos phs ins fls'],
+      ['Hull', 'hul seh imh shh cof'],
+      ['Drives', 'jud nud nod fud trd tad cod'],
+      ['Energy', 'nus fus tas hyg zes'],
+      ['Homebrew', 'imhmod phsmod'],
     ]);
-    expect(buckets.get('movement')).toEqual([
-      'jud',
-      'nud',
-      'nod',
-      'fud',
-      'trd',
-      'tad',
-      'cod',
-    ]);
-    expect(buckets.get('computer')).toEqual([
-      'elc',
-      'seh',
-      'poc',
-      'axc',
-      'glc',
-    ]);
-    expect(buckets.get('shield')).toEqual([
-      'gas',
-      'abs',
-      'mos',
-      'phs',
-      'ins',
-      'fls',
-    ]);
-    expect(buckets.get('cannon')).toEqual([
-      'ioc',
-      'iod',
-      'iot',
-      'plc',
-      'plt',
-      'socha',
-      'socan',
-      'anc',
-      'rican',
-      'ricon',
-    ]);
-    expect(buckets.get('missile')).toEqual(['flm', 'iom', 'plm', 'som', 'anm']);
   });
 
   test('omits drives from stationary structures', () => {
-    expect(
-      partBuckets(ShipType.Starbase).some((bucket) => bucket.id === 'movement')
-    ).toBe(false);
-    expect(
-      partBuckets(ShipType.Orbital)
-        .flatMap((bucket) => bucket.parts)
-        .some((part) => part.drive)
-    ).toBe(false);
-  });
-
-  test('lists printed faction and chassis bonuses in EXT', () => {
-    expect(externalBonusLabels(ShipType.Interceptor, 'orion')).toEqual([
-      '+3 Init',
-      '+1 Energy',
-    ]);
-    expect(externalBonusLabels(ShipType.Orbital, 'exiles')).toEqual([
-      '+4 Energy',
-      '+2 Hull',
-    ]);
-    expect(externalBonusLabels(ShipType.Dreadnought)).toEqual([]);
+    for (const type of [ShipType.Starbase, ShipType.Orbital] as const) {
+      expect(partGroups(type).map((group) => group.label)).not.toContain(
+        'Drives'
+      );
+    }
   });
 });

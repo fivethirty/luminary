@@ -1,21 +1,28 @@
 <article class="ship-blueprint">
-  <header class="blueprint-header">
+  <header class="blueprint-header ui-card__header">
+    <span class="ship-name ui-text-strong"></span>
     <button
-      class="ship-clear-btn clear-blueprint-btn ui-button ui-button--quiet ui-button--compact ui-push-end"
+      class="reset-parts-btn ui-icon-button"
       type="button"
+      title="Reset to starting parts"
       hidden
     >
-      Clear
+      ↺
     </button>
-    <div class="blueprint-quantity">
+    <div>
       <calc-selector></calc-selector>
     </div>
-    <button class="remove-btn ui-icon-button" type="button">×</button>
   </header>
 
   <div class="blueprint-editor" hidden>
     <div class="blueprint-visual">
       <div class="blueprint-canvas-wrap">
+        <label class="extra-slot ui-add-slot">
+          <img alt="" width="128" height="128" />
+          <select>
+            <option value="">None</option>
+          </select>
+        </label>
         <div class="blueprint-canvas">
           <img class="blueprint-background" alt="" />
           <div class="blueprint-slots"></div>
@@ -30,30 +37,19 @@
         </div>
       </div>
     </div>
-
-    <div class="blueprint-details">
-      <section class="external-section" aria-label="Muon Source">
-        <label class="muon-control">
-          <input class="muon-checkbox" type="checkbox" />
-          <img class="muon-image" alt="" />
-          <span>
-            <strong>Muon Source</strong>
-          </span>
-        </label>
-        <div class="drive-warning" aria-live="polite" hidden>
-          ⚠ No drive installed
-        </div>
-      </section>
-    </div>
   </div>
 
   <dialog class="part-dialog ui-dialog">
     <div class="part-dialog-shell ui-dialog__surface">
-      <header class="part-dialog-header ui-dialog__header">
-        <div>
-          <div class="dialog-kicker ui-eyebrow">Parts Finder</div>
-          <h3 class="part-dialog-title"></h3>
-        </div>
+      <header class="ui-card__header">
+        <h3 class="part-dialog-title"></h3>
+        <button
+          class="remove-part-btn ui-button ui-button--danger"
+          type="button"
+          hidden
+        >
+          Remove
+        </button>
         <button
           class="dialog-close ui-icon-button"
           type="button"
@@ -62,24 +58,19 @@
           ×
         </button>
       </header>
-      <label class="part-search-label">
-        <span class="sr-only">Search ship parts</span>
-        <input
-          class="part-search ui-input ui-control--touch"
-          type="search"
-          placeholder="Search parts…"
-          autocomplete="off"
-        />
-      </label>
-      <div class="part-dialog-actions">
-        <button
-          class="remove-part-btn ui-button ui-button--danger ui-control--touch"
-          type="button"
-          hidden
-        ></button>
+      <div class="part-dialog-body">
+        <label class="part-search-label">
+          <span class="sr-only">Search ship parts</span>
+          <input
+            class="part-search ui-input"
+            type="search"
+            placeholder="Search parts…"
+            autocomplete="off"
+          />
+        </label>
+        <div class="part-groups"></div>
+        <div class="part-search-empty" hidden>No matching parts</div>
       </div>
-      <div class="part-buckets"></div>
-      <div class="part-search-empty" hidden>No matching parts</div>
     </div>
   </dialog>
 </article>

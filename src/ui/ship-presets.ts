@@ -1,10 +1,6 @@
-import { isPlayerShipType, ShipType, type ShipConfig } from '@calc/ship';
+import { ShipType, type ShipConfig } from '@calc/ship';
 import { cloneShipConfig, shipConfigsEqual } from '@ui/ship-config';
-import type { FactionId } from '@ui/fleet-metadata';
 
-// Ship presets shared by the "+ Add ship" dropdown, the defender NPC pills,
-// and the URL codec. Battle links can name a preset (e.g. `guardian-wa`) and
-// only carry stats that differ from it.
 export type ShipDropdownOption =
   | 'interceptor'
   | 'cruiser'
@@ -40,28 +36,50 @@ function createEmptyConfig(initiative: number): Required<ShipConfig> {
 }
 
 // Base variants (plain `ancient`, `guardian`, `gcds`) must come before their
-// -adv/-wa siblings: the URL codec uses the first matching key for a ship type
-// as the baseline to diff against.
+// -adv/-wa siblings: the first key for a ship type is its default.
 const SHIP_PRESETS: Record<ShipDropdownOption, ShipVariantData> = {
   interceptor: {
     type: ShipType.Interceptor,
-    config: createEmptyConfig(3),
+    config: {
+      ...createEmptyConfig(3),
+      cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
+    },
   },
   cruiser: {
     type: ShipType.Cruiser,
-    config: createEmptyConfig(2),
+    config: {
+      ...createEmptyConfig(2),
+      hull: 1,
+      computers: 1,
+      cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
+    },
   },
   dreadnought: {
     type: ShipType.Dreadnought,
-    config: createEmptyConfig(1),
+    config: {
+      ...createEmptyConfig(1),
+      hull: 2,
+      computers: 1,
+      cannons: { ion: 2, plasma: 0, soliton: 0, antimatter: 0 },
+    },
   },
   starbase: {
     type: ShipType.Starbase,
-    config: createEmptyConfig(4),
+    config: {
+      ...createEmptyConfig(4),
+      hull: 2,
+      computers: 1,
+      cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
+    },
   },
   orbital: {
     type: ShipType.Orbital,
-    config: createEmptyConfig(4),
+    config: {
+      ...createEmptyConfig(0),
+      hull: 3,
+      computers: 1,
+      cannons: { ion: 2, plasma: 0, soliton: 0, antimatter: 0 },
+    },
   },
   ancient: {
     type: ShipType.Ancient,
@@ -182,101 +200,15 @@ const SHIP_PRESETS: Record<ShipDropdownOption, ShipVariantData> = {
   },
 };
 
-// Keep these separate from SHIP_PRESETS. The latter remains the v1 share-link
-// baseline, so changing it would silently reinterpret historical links whose
-// omitted stats meant zero. Version 2 links use these faction-aware operating
-// configs as their baseline instead.
-const GENERIC_STARTING_PLAYER_CONFIGS: Partial<
-  Record<ShipType, Required<ShipConfig>>
-> = {
-  [ShipType.Interceptor]: {
-    ...createEmptyConfig(3),
-    cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
-  },
-  [ShipType.Cruiser]: {
-    ...createEmptyConfig(2),
-    hull: 1,
-    computers: 1,
-    cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
-  },
-  [ShipType.Dreadnought]: {
-    ...createEmptyConfig(1),
-    hull: 2,
-    computers: 1,
-    cannons: { ion: 2, plasma: 0, soliton: 0, antimatter: 0 },
-  },
-  [ShipType.Orbital]: {
-    ...createEmptyConfig(0),
-    hull: 3,
-    computers: 1,
-    cannons: { ion: 2, plasma: 0, soliton: 0, antimatter: 0 },
-  },
-  [ShipType.Starbase]: {
-    ...createEmptyConfig(4),
-    hull: 2,
-    computers: 1,
-    cannons: { ion: 1, plasma: 0, soliton: 0, antimatter: 0 },
-  },
-};
-
 const SHIP_PRESET_KEYS = Object.keys(SHIP_PRESETS) as ShipDropdownOption[];
 
-export function isShipPresetKey(key: string): key is ShipDropdownOption {
-  return key in SHIP_PRESETS;
-}
-
-// Returns a deep copy so callers can mutate the config freely.
-export function getDefaultShipConfig(
-  dropdownValue: ShipDropdownOption
-): ShipVariantData {
-  const preset = SHIP_PRESETS[dropdownValue];
-  return {
-    type: preset.type,
-    config: cloneShipConfig(preset.config),
-  };
-}
-
-/** Returns the operating blueprint used when a player adds a ship in the UI. */
+// A player ship's stats here are the generic board's; its blueprint applies the
+// faction's.
 export function getStartingShipConfig(
-  dropdownValue: ShipDropdownOption,
-  factionId: FactionId | undefined = ''
+  preset: ShipDropdownOption
 ): ShipVariantData {
-  const preset = getDefaultShipConfig(dropdownValue);
-  if (!isPlayerShipType(preset.type)) return preset;
-
-  const generic = GENERIC_STARTING_PLAYER_CONFIGS[preset.type];
-  if (!generic) return preset;
-  const config = cloneShipConfig(generic);
-
-  if (factionId === 'planta') {
-    if (preset.type === ShipType.Interceptor) {
-      config.computers += 1;
-      config.initiative -= 2;
-    } else if (preset.type === ShipType.Cruiser) {
-      config.initiative -= 1;
-    } else if (preset.type === ShipType.Starbase) {
-      config.computers += 1;
-      config.initiative -= 2;
-    }
-  } else if (factionId === 'orion') {
-    config.shields += 1;
-    config.initiative += 1;
-  } else if (factionId === 'rho-indi') {
-    // Outcasts sheet: all blueprints have additional Gauss Shields, and
-    // Interceptor and Cruiser blueprints have increased Initiative Bonuses
-    // (the species board prints 3 and 2 instead of 2 and 1).
-    config.shields += 1;
-    if (
-      preset.type === ShipType.Interceptor ||
-      preset.type === ShipType.Cruiser
-    ) {
-      config.initiative += 1;
-    }
-  } else if (factionId === 'exiles' && preset.type !== ShipType.Orbital) {
-    config.computers += 1;
-  }
-
-  return { type: preset.type, config };
+  const { type, config } = SHIP_PRESETS[preset];
+  return { type, config: cloneShipConfig(config) };
 }
 
 export function presetKeysForType(type: ShipType): ShipDropdownOption[] {
@@ -290,24 +222,17 @@ export function matchShipPreset(
   const candidates = presetKeysForType(type);
   return (
     candidates.find((candidate) =>
-      shipConfigsEqual(config, getDefaultShipConfig(candidate).config)
+      shipConfigsEqual(config, SHIP_PRESETS[candidate].config)
     ) ?? candidates[0]
   );
 }
 
-export const SHIP_QUANTITY_LIMITS: Record<ShipType, number> = {
-  [ShipType.Interceptor]: 8,
-  [ShipType.Cruiser]: 4,
-  [ShipType.Dreadnought]: 2,
-  [ShipType.Starbase]: 4,
-  [ShipType.Orbital]: 1,
-  [ShipType.Ancient]: 2,
-  [ShipType.Guardian]: 1,
-  [ShipType.GCDS]: 1,
-};
+// The same for every ship, so setups are not held to what comes in the box.
+// Share codes have room for 16.
+export const MAX_SHIP_QUANTITY = 9;
 
 // Full ship display names, keyed by preset variant so an NPC's variant shows
-// (e.g. "Guardian (WA)"). Mirrors the "+ Ship Type" dropdown labels.
+// (e.g. "Guardian (Worlds Afar)").
 export const SHIP_NAMES: Record<ShipDropdownOption, string> = {
   interceptor: 'Interceptor',
   cruiser: 'Cruiser',
@@ -315,19 +240,16 @@ export const SHIP_NAMES: Record<ShipDropdownOption, string> = {
   starbase: 'Starbase',
   orbital: 'Orbital',
   ancient: 'Ancient',
-  'ancient-adv': 'Ancient (A)',
-  'ancient-wa': 'Ancient (WA)',
+  'ancient-adv': 'Ancient (Advanced)',
+  'ancient-wa': 'Ancient (Worlds Afar)',
   guardian: 'Guardian',
-  'guardian-adv': 'Guardian (A)',
-  'guardian-wa': 'Guardian (WA)',
+  'guardian-adv': 'Guardian (Advanced)',
+  'guardian-wa': 'Guardian (Worlds Afar)',
   gcds: 'GCDS',
-  'gcds-adv': 'GCDS (A)',
-  'gcds-wa': 'GCDS (WA)',
+  'gcds-adv': 'GCDS (Advanced)',
+  'gcds-wa': 'GCDS (Worlds Afar)',
 };
 
-// Short ship names for space-constrained UI (e.g. the surviving-fleet
-// table). Player hulls get a single letter; NPCs an abbreviated name with the
-// same "(A)"/"(WA)" variant tag as the full names.
 export const SHIP_ABBREVIATIONS: Record<ShipDropdownOption, string> = {
   interceptor: 'I',
   cruiser: 'C',

@@ -293,9 +293,6 @@ export class WinProbabilitySolver {
   private componentLocal: Int32Array = new Int32Array(0);
   // Work counter for deadline checks inside nodeValue/pushMass callers.
   private work = 0;
-  // Diagnostic: the most passes any cyclic component needed in the last
-  // forward propagation.
-  private forwardSteps = 0;
 
   constructor(
     private readonly model: BattleModel,
@@ -1141,7 +1138,6 @@ export class WinProbabilitySolver {
     for (let c = 0; c < count; c++) cyclicCount += cyclic[c];
     const componentResidual = FORWARD_RESIDUAL / Math.max(1, cyclicCount);
 
-    let steps = 1;
     let nextCheck = DEADLINE_CHECK_INTERVAL;
     this.work = 0;
     for (let c = count - 1; c >= 0; c--) {
@@ -1179,12 +1175,10 @@ export class WinProbabilitySolver {
         }
         let circulating = 0;
         for (let k = from; k < to; k++) circulating += mass[order[k]];
-        if (step > steps) steps = step;
         if (circulating <= componentResidual) break;
       }
       for (let k = from; k < to; k++) mass[order[k]] = 0;
     }
-    this.forwardSteps = steps;
 
     let terminalMass = 0;
     for (let i = 0; i < n; i++) {

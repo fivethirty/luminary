@@ -42,8 +42,8 @@ export function isPlayerShipType(type: ShipType): boolean {
 // owner's choice ("you choose the order of Attack for your Ships that are tied
 // for Initiative", RB p.18); both engines fix that order to the one the
 // rulebook's combat example uses, smallest hull first (the reverse of the NPC
-// "largest to smallest" size order). NPC fleets field a single type.
-export const TIED_INITIATIVE_ACTIVATION_ORDER: readonly ShipType[] = [
+// "largest to smallest" size order).
+const TIED_INITIATIVE_ACTIVATION_ORDER: readonly ShipType[] = [
   ShipType.Interceptor,
   ShipType.Starbase,
   ShipType.Cruiser,

@@ -4,7 +4,7 @@ import type { ShipTypeElement } from './index';
 import type { SelectorElement } from '../selector';
 import { state, resetFleets } from '@ui/state';
 import { ShipType } from '@calc/ship';
-import { getStartingShipConfig } from '@ui/ship-presets';
+import { getStartingShipConfig, MAX_SHIP_QUANTITY } from '@ui/ship-presets';
 
 describe('ShipType', () => {
   beforeEach(() => {
@@ -23,9 +23,7 @@ describe('ShipType', () => {
     element.fleetId = 'fleet-0';
     document.body.appendChild(element);
 
-    expect(element.querySelector('.ship-type-name')?.textContent).toBe(
-      'Ancient'
-    );
+    expect(element.querySelector('.ship-name')?.textContent).toBe('Ancient');
     expect(
       (element.querySelector('calc-selector') as SelectorElement).value
     ).toBe(2);
@@ -34,12 +32,9 @@ describe('ShipType', () => {
         .querySelector('calc-selector .selector')
         ?.getAttribute('aria-label')
     ).toBe('Ancient quantity');
-    expect(
-      element.querySelector('.remove-btn')?.getAttribute('aria-label')
-    ).toBe('Remove Ancient');
   });
 
-  test('displays NPC variant names', () => {
+  test('names the ship in the header and its version in the footer', () => {
     const shipTypeConfig = {
       id: 'test-ancient-wa-name',
       type: ShipType.Ancient,
@@ -58,9 +53,11 @@ describe('ShipType', () => {
 
     document.body.appendChild(element);
 
-    expect(element.querySelector('.ship-type-name')?.textContent).toBe(
-      'Ancient (WA)'
-    );
+    expect(element.querySelector('.ship-name')?.textContent).toBe('Ancient');
+    const version = element.querySelector(
+      '.version-select'
+    ) as HTMLSelectElement;
+    expect(version.selectedOptions[0].textContent).toBe('Worlds Afar');
   });
 
   test('displays every NPC artwork variant accessibly', () => {
@@ -73,12 +70,12 @@ describe('ShipType', () => {
       {
         preset: 'ancient-adv',
         assetName: 'ai-ancadv',
-        accessibleName: 'Ancient (A) ship tile',
+        accessibleName: 'Ancient (Advanced) ship tile',
       },
       {
         preset: 'ancient-wa',
         assetName: 'ai-ancwa',
-        accessibleName: 'Ancient (WA) ship tile',
+        accessibleName: 'Ancient (Worlds Afar) ship tile',
       },
       {
         preset: 'guardian',
@@ -88,12 +85,12 @@ describe('ShipType', () => {
       {
         preset: 'guardian-adv',
         assetName: 'ai-grdadv',
-        accessibleName: 'Guardian (A) ship tile',
+        accessibleName: 'Guardian (Advanced) ship tile',
       },
       {
         preset: 'guardian-wa',
         assetName: 'ai-grdwa',
-        accessibleName: 'Guardian (WA) ship tile',
+        accessibleName: 'Guardian (Worlds Afar) ship tile',
       },
       {
         preset: 'gcds',
@@ -103,12 +100,12 @@ describe('ShipType', () => {
       {
         preset: 'gcds-adv',
         assetName: 'ai-gcdsadv',
-        accessibleName: 'GCDS (A) ship tile',
+        accessibleName: 'GCDS (Advanced) ship tile',
       },
       {
         preset: 'gcds-wa',
         assetName: 'ai-gcdswa',
-        accessibleName: 'GCDS (WA) ship tile',
+        accessibleName: 'GCDS (Worlds Afar) ship tile',
       },
     ] as const;
 
@@ -162,18 +159,12 @@ describe('ShipType', () => {
     expect(state.fleets[0].shipTypes[0].quantity).toBe(2);
   });
 
-  test('enforces every NPC quantity limit', async () => {
-    const limits = [
-      [ShipType.Ancient, 2],
-      [ShipType.Guardian, 1],
-      [ShipType.GCDS, 1],
-    ] as const;
-
-    for (const [type, max] of limits) {
+  test('stops the count at the shared limit', async () => {
+    for (const type of [ShipType.Ancient, ShipType.Guardian, ShipType.GCDS]) {
       const shipTypeConfig = {
         id: `test-${type}`,
         type,
-        quantity: max,
+        quantity: MAX_SHIP_QUANTITY,
         config: {},
       };
 
@@ -193,37 +184,12 @@ describe('ShipType', () => {
       ) as SelectorElement;
       const incrementBtn = qtySelector.querySelectorAll('button')[1];
 
-      expect(qtySelector.max).toBe(max);
+      expect(qtySelector.max).toBe(MAX_SHIP_QUANTITY);
       expect(incrementBtn.disabled).toBe(true);
       incrementBtn.click();
-      expect(shipTypeConfig.quantity).toBe(max);
+      expect(shipTypeConfig.quantity).toBe(MAX_SHIP_QUANTITY);
 
       element.remove();
     }
-  });
-
-  test('removes itself from state', () => {
-    const shipTypeConfig = {
-      id: 'test-ship-3',
-      type: ShipType.Ancient,
-      quantity: 1,
-      config: {},
-    };
-
-    state.fleets[0].shipTypes.push(shipTypeConfig);
-
-    const element = document.createElement('calc-ship-type') as ShipTypeElement;
-    element.shipType = shipTypeConfig;
-    element.fleetId = 'fleet-0';
-
-    document.body.appendChild(element);
-
-    expect(state.fleets[0].shipTypes.length).toBe(1);
-
-    const removeBtn = element.querySelector('.remove-btn') as HTMLButtonElement;
-    removeBtn.click();
-
-    expect(state.fleets[0].shipTypes.length).toBe(0);
-    expect(element.parentNode).toBe(null);
   });
 });

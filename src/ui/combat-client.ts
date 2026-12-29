@@ -33,7 +33,7 @@ export type CombatWorkerResponse =
       message: string;
     };
 
-export class CombatCancelledError extends Error {
+class CombatCancelledError extends Error {
   constructor() {
     super('Combat calculation cancelled');
     this.name = 'CombatCancelledError';

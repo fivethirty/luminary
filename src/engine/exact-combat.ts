@@ -120,109 +120,10 @@ const WEAPON_TYPES: WeaponType[] = [
 ];
 
 /**
- * Computes a two-fleet battle's outcome distribution exactly: instead of
- * sampling dice, every dice outcome's probability is propagated through the
- * state graph, so each state — and each terminal — carries its true
- * likelihood. Win rates, draw rate, and expected survivors are exact numbers
- * with zero Monte Carlo noise, and identical on every run.
+ * Computes a battle's outcome distribution exactly: instead of sampling dice,
+ * every dice outcome's probability is propagated through the state graph, so
+ * results carry no sampling noise and are identical on every run.
  */
-export function computeExactBattle(
-  defender: Fleet,
-  attacker: Fleet,
-  caps: SolverCaps = DEFAULT_CAPS
-): ExactBattleResult {
-  const start = Date.now();
-  const fail = (reason: string): ExactBattleResult => ({
-    ok: false,
-    reason,
-    lastFleetStanding: {},
-    drawPercentage: 0,
-    expectedSurvivors: {},
-    survivorDistribution: [],
-    timeTaken: Date.now() - start,
-  });
-
-  const attackerType = attacker.getDamageType();
-  const defenderType = defender.getDamageType();
-
-  const decisionRoles: Role[] = [];
-  if (attackerType === DamageType.OPTIMAL) decisionRoles.push('A');
-  if (defenderType === DamageType.OPTIMAL) decisionRoles.push('D');
-
-  const assignments: AssignmentMode =
-    decisionRoles.length > 0 ? 'minimax' : 'policy';
-  let perspective: Role = decisionRoles[0] ?? 'A';
-  if (attackerType === DamageType.OPTIMAL) {
-    perspective = 'A';
-  } else if (defenderType === DamageType.OPTIMAL) {
-    perspective = 'D';
-  }
-
-  const model = new BattleModel(
-    attacker.getRoster(),
-    defender.getRoster(),
-    attacker.antimatterSplitter,
-    defender.antimatterSplitter,
-    attackerType,
-    defenderType
-  );
-  const outcome = new WinProbabilitySolver(model, {
-    perspective,
-    assignments,
-    decisionRoles,
-    caps,
-  }).solveOutcome();
-  if (!outcome.ok) {
-    return fail(outcome.reason ?? 'solve failed');
-  }
-
-  // Defender first, matching the app's fleet order.
-  return {
-    ok: true,
-    lastFleetStanding: {
-      [defender.name]: outcome.pDefender,
-      [attacker.name]: outcome.pAttacker,
-    },
-    drawPercentage: outcome.pDraw,
-    expectedSurvivors: {
-      [defender.name]: outcome.defenderSurvivors as Partial<
-        Record<ShipType, number>
-      >,
-      [attacker.name]: outcome.attackerSurvivors as Partial<
-        Record<ShipType, number>
-      >,
-    },
-    survivorDistribution: outcome.survivorDistribution.map((entry) => ({
-      probability: entry.probability,
-      lastFleetStanding: standingFleetForTwoFleetOutcome(
-        defender.name,
-        attacker.name,
-        entry.defenderSurvivors as ShipCountByType,
-        entry.attackerSurvivors as ShipCountByType
-      ),
-      survivors: {
-        [defender.name]: entry.defenderSurvivors as Partial<
-          Record<ShipType, number>
-        >,
-        [attacker.name]: entry.attackerSurvivors as Partial<
-          Record<ShipType, number>
-        >,
-      },
-      destroyedShipsCreditedToFleet: {
-        [defender.name]: destroyedShipCounts(
-          livingShipCounts(attacker.getRoster()),
-          entry.attackerSurvivors as ShipCountByType
-        ),
-        [attacker.name]: destroyedShipCounts(
-          livingShipCounts(defender.getRoster()),
-          entry.defenderSurvivors as ShipCountByType
-        ),
-      },
-    })),
-    timeTaken: Date.now() - start,
-  };
-}
-
 export function computeExactCombat(
   fleets: Fleet[],
   caps: SolverCaps = DEFAULT_CAPS,
@@ -419,7 +320,7 @@ export function exactPlannerPreflight(
  * Returns MAX_SAFE_INTEGER when a slot exceeds the interactive outcome cap or
  * the probe's work limit, since the real solve would fail the same way.
  */
-export function estimateExactOptimalOptions(
+function estimateExactOptimalOptions(
   fleets: readonly Fleet[],
   estimatedStates: number = estimateExactStateSpace(fleets)
 ): number {
@@ -1128,17 +1029,6 @@ function shipCountMapKey(
       return `${fleetName}=${shipCounts}`;
     })
     .join('|');
-}
-
-function standingFleetForTwoFleetOutcome(
-  defenderName: string,
-  attackerName: string,
-  defenderSurvivors: ShipCountByType,
-  attackerSurvivors: ShipCountByType
-): string | null {
-  if (shipCount(defenderSurvivors) > 0) return defenderName;
-  if (shipCount(attackerSurvivors) > 0) return attackerName;
-  return null;
 }
 
 function shipCount(counts: ShipCountByType): number {

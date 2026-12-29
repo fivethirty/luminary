@@ -1,15 +1,27 @@
 import { describe, test, expect } from 'bun:test';
 import { ShipType } from '@calc/ship';
-import type { FleetState } from '@ui/state';
 import {
-  encodeBattleQuery,
-  parseBattleQuery,
+  isNpcFleet,
+  replaceFleets,
+  resetFleets,
+  setDefenderSide,
+  setFleetFaction,
+  state,
+  type FleetState,
+} from '@ui/state';
+import {
+  encodeBattleHash,
+  parseBattleHash,
   battleUrl,
   formatChatReport,
 } from './share';
-import { exactResults, monteCarloResults } from './test-helpers';
+import { battleLink, simulationResults } from './test-helpers';
 import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
-import { getStartingShipConfig, matchShipPreset } from './ship-presets';
+import {
+  getStartingShipConfig,
+  matchShipPreset,
+  MAX_SHIP_QUANTITY,
+} from './ship-presets';
 
 function fleet(overrides: Partial<FleetState> = {}): FleetState {
   return {
@@ -61,11 +73,11 @@ function battle(): FleetState[] {
   ];
 }
 
-describe('encodeBattleQuery', () => {
-  test('produces a short URL-safe query', () => {
-    const query = encodeBattleQuery(battle());
-    expect(query).toMatch(/^b=4[\w-]+$/);
-    expect(query.length).toBeLessThan(20);
+describe('encodeBattleHash', () => {
+  test('produces a short URL-safe hash', () => {
+    const hash = encodeBattleHash(battle());
+    expect(hash).toMatch(/^#5[\w-]+$/);
+    expect(hash.length).toBeLessThan(20);
   });
 
   test('stays short for a seven-fleet battle with every slot changed', () => {
@@ -84,10 +96,10 @@ describe('encodeBattleQuery', () => {
         ],
       })
     );
-    const query = encodeBattleQuery(fleets);
-    expect(query.length).toBeLessThan(110);
+    const hash = encodeBattleHash(fleets);
+    expect(hash.length).toBeLessThan(110);
     expect(
-      parseBattleQuery(query)!.map((entry) => entry.shipTypes[0].blueprint)
+      parseBattleHash(hash)!.map((entry) => entry.shipTypes[0].blueprint)
     ).toEqual(fleets.map(() => ({ slots, muonSource: true })));
   });
 
@@ -103,7 +115,7 @@ describe('encodeBattleQuery', () => {
       cannons: { ion: 0, plasma: 2, soliton: 0, antimatter: 0 },
       missiles: { ion: 0, plasma: 0, soliton: 0, antimatter: 0 },
     };
-    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
     const [guardian] = decoded[0].shipTypes;
     expect(matchShipPreset(guardian.type, guardian.config)).toBe('guardian-wa');
   });
@@ -112,12 +124,12 @@ describe('encodeBattleQuery', () => {
     const fleets = battle();
     fleets[1].plannerType = 'npc';
 
-    const query = encodeBattleQuery(fleets);
-    expect(parseBattleQuery(query)?.[1].plannerType).toBe('npc');
+    const hash = encodeBattleHash(fleets);
+    expect(parseBattleHash(hash)?.[1].plannerType).toBe('npc');
   });
 
   test('returns an empty string when there is nothing to share', () => {
-    expect(encodeBattleQuery([fleet(), fleet({ id: 'fleet-1' })])).toBe('');
+    expect(encodeBattleHash([fleet(), fleet({ id: 'fleet-1' })])).toBe('');
   });
 
   test('round-trips additional attackers', () => {
@@ -136,34 +148,24 @@ describe('encodeBattleQuery', () => {
         ],
       })
     );
-    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
     expect(decoded[2].shipTypes[0]).toMatchObject({
       type: ShipType.Interceptor,
       quantity: 4,
     });
   });
 
-  test('round-trips faction and non-default board colors', () => {
-    const fleets = battle();
-    fleets[0].factionId = 'terran';
-    fleets[1].factionId = 'rho-indi';
-    fleets[1].colorId = 'red';
+  test('round-trips factions', () => {
+    const fleets = [
+      fleet({ factionId: 'terran' }),
+      fleet({ id: 'fleet-1', factionId: 'rho-indi' }),
+    ];
 
-    const decoded = parseBattleQuery(encodeBattleQuery(fleets))!;
+    const decoded = parseBattleHash(encodeBattleHash(fleets))!;
     expect(decoded.map((entry) => entry.factionId)).toEqual([
       'terran',
       'rho-indi',
     ]);
-    expect(decoded[1].colorId).toBe('red');
-  });
-
-  test('persists a manually selected color even when it matches the positional default', () => {
-    const fleets = battle();
-    fleets[1].colorId = 'blue';
-    fleets[1].colorIsManual = true;
-
-    const query = encodeBattleQuery(fleets);
-    expect(parseBattleQuery(query)?.[1].colorIsManual).toBe(true);
   });
 
   test('supports six player attackers plus neutrals', () => {
@@ -185,8 +187,8 @@ describe('encodeBattleQuery', () => {
       );
     }
 
-    const query = encodeBattleQuery(fleets);
-    expect(parseBattleQuery(query)).toHaveLength(7);
+    const hash = encodeBattleHash(fleets);
+    expect(parseBattleHash(hash)).toHaveLength(7);
   });
 
   test('round-trips ordered slots and the external Muon Source', () => {
@@ -201,8 +203,8 @@ describe('encodeBattleQuery', () => {
       config: calculateBlueprint(ShipType.Cruiser, blueprint).config,
     };
 
-    const query = encodeBattleQuery(fleets);
-    const decoded = parseBattleQuery(query)![1].shipTypes[0];
+    const hash = encodeBattleHash(fleets);
+    const decoded = parseBattleHash(hash)![1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
       calculateBlueprint(ShipType.Cruiser, blueprint).config
@@ -222,8 +224,8 @@ describe('encodeBattleQuery', () => {
       config: calculateBlueprint(ShipType.Cruiser, blueprint).config,
     };
 
-    const query = encodeBattleQuery(fleets);
-    const decoded = parseBattleQuery(query)![1].shipTypes[0];
+    const hash = encodeBattleHash(fleets);
+    const decoded = parseBattleHash(hash)![1].shipTypes[0];
     expect(decoded.blueprint).toEqual(blueprint);
     expect(decoded.config).toEqual(
       calculateBlueprint(ShipType.Cruiser, blueprint).config
@@ -236,21 +238,45 @@ describe('encodeBattleQuery', () => {
   });
 });
 
-describe('parseBattleQuery', () => {
+describe('parseBattleHash', () => {
+  test('remembers the Ancients before any of their ships are added', () => {
+    resetFleets();
+    setFleetFaction('fleet-0', 'eridani');
+    setDefenderSide('fleet-0', 'npc');
+    const hash = encodeBattleHash(state.fleets);
+    expect(hash).not.toBe('');
+
+    replaceFleets(parseBattleHash(hash)!);
+    expect(isNpcFleet(state.fleets[0])).toBe(true);
+    expect(state.fleets[0].shipTypes.map((ship) => ship.quantity)).toEqual([
+      0, 0, 0,
+    ]);
+    expect(encodeBattleHash(state.fleets)).toBe(hash);
+  });
+
   test('drops the Antimatter Splitter from NPC fleets', () => {
-    const decoded = parseBattleQuery(
-      '?v=3&d.guardian-adv=1&d.ams=1&a.interceptor=3&a.ams=1'
+    const decoded = parseBattleHash(
+      battleLink(
+        {
+          antimatterSplitter: true,
+          ships: [{ preset: 'guardian-adv', quantity: 1 }],
+        },
+        {
+          antimatterSplitter: true,
+          ships: [{ preset: 'interceptor', quantity: 3 }],
+        }
+      )
     )!;
 
     expect(decoded[0].antimatterSplitter).toBe(false);
     expect(decoded[1].antimatterSplitter).toBe(true);
     expect(
-      parseBattleQuery(encodeBattleQuery(decoded))![0].antimatterSplitter
+      parseBattleHash(encodeBattleHash(decoded))![0].antimatterSplitter
     ).toBe(false);
   });
 
   test('round-trips a battle', () => {
-    const decoded = parseBattleQuery(`?${encodeBattleQuery(battle())}`)!;
+    const decoded = parseBattleHash(encodeBattleHash(battle()))!;
 
     expect(decoded).toHaveLength(2);
     expect(decoded[0].shipTypes[0].type).toBe(ShipType.Guardian);
@@ -265,123 +291,90 @@ describe('parseBattleQuery', () => {
     );
     expect(decoded[1].antimatterSplitter).toBe(true);
     expect(decoded[1].plannerType).toBe('dps');
-    expect(decoded[0].colorId).toBe('neutral');
-    expect(decoded[1].colorId).toBe('blue');
     expect(decoded.map((f) => f.id)).toEqual(['fleet-0', 'fleet-1']);
     expect(decoded.every((f) => f.name === '')).toBe(true);
   });
 
   test('expands a preset variant into its full config', () => {
-    const decoded = parseBattleQuery('v=3&d.ancient-adv=2&a.cruiser=1')!;
+    const decoded = parseBattleHash(
+      battleLink({ ships: [{ preset: 'ancient-adv', quantity: 2 }] })
+    )!;
     expect(decoded[0].shipTypes[0].type).toBe(ShipType.Ancient);
     expect(decoded[0].shipTypes[0].quantity).toBe(2);
     expect(decoded[0].shipTypes[0].config.hull).toBe(2);
     expect(decoded[0].shipTypes[0].config.cannons?.plasma).toBe(1);
   });
 
-  test('clamps quantities to the UI limits', () => {
-    const decoded = parseBattleQuery('v=3&a.interceptor=20&d.guardian=0')!;
-    expect(decoded[1].shipTypes[0].quantity).toBe(8);
-    expect(decoded[0].shipTypes[0].quantity).toBe(1);
+  test('clamps quantities to the UI limit', () => {
+    const decoded = parseBattleHash(
+      battleLink({ ships: [{ preset: 'guardian', quantity: 16 }] })
+    )!;
+    expect(decoded[0].shipTypes[0].quantity).toBe(MAX_SHIP_QUANTITY);
   });
 
-  test('requires a supported version', () => {
-    expect(parseBattleQuery('d.guardian=1')).toBeNull();
-    expect(parseBattleQuery('v=5&d.guardian=1')).toBeNull();
-    // Older links carried free-form stats that would load with wrong odds.
-    expect(parseBattleQuery('v=1&d.guardian=1')).toBeNull();
-    expect(parseBattleQuery('v=2&a.cruiser=1&a.cruiser.hull=9')).toBeNull();
-  });
-
-  test('decodes faction defaults independent of parameter order', () => {
-    const factionFirst = parseBattleQuery('v=3&a.faction=orion&a.cruiser=1')!;
-    const factionLast = parseBattleQuery('v=3&a.cruiser=1&a.faction=orion')!;
-    const expected = getStartingShipConfig('cruiser', 'orion').config;
-
-    expect(factionFirst[1].shipTypes[0].config).toEqual(expected);
-    expect(factionLast[1].shipTypes[0].config).toEqual(expected);
-  });
-
-  test('version 3 links survive being rewritten as version 4', () => {
-    for (const query of [
-      'v=3&d.guardian-wa=1&a.cruiser=2&a.planner=dps',
-      'v=3&d.gcds-adv=1&a.interceptor=8&a.faction=planta&a.ams=1',
-      'v=3&d.orbital=1&d.faction=exiles&a.dreadnought=2&a.faction=orion' +
-        '&a.dreadnought.parts=glc-plc-anc-gas-tas-imh-seh-fud',
-      'v=3&d.starbase=3&d.starbase.parts=poc-shh-socan-hul-imhmod' +
-        '&d.starbase.muon=1&a3.interceptor=1&a3.color=black',
-    ]) {
-      const decoded = parseBattleQuery(query)!;
-      const rewritten = encodeBattleQuery(decoded);
-      expect(rewritten).toStartWith('b=4');
-      expect(parseBattleQuery(rewritten)).toEqual(decoded);
-    }
+  test('rejects links from other versions', () => {
+    const hash = encodeBattleHash(battle());
+    expect(parseBattleHash(hash)).not.toBeNull();
+    expect(parseBattleHash(hash.replace('#5', '#4'))).toBeNull();
+    expect(parseBattleHash(hash.slice(1))).toBeNull();
   });
 
   test('rejects a missing or damaged code', () => {
-    const query = encodeBattleQuery(battle());
-    expect(parseBattleQuery('b=')).toBeNull();
-    expect(parseBattleQuery('b=4')).toBeNull();
-    expect(parseBattleQuery(query.replace('b=4', 'b=5'))).toBeNull();
-    expect(parseBattleQuery(query.slice(0, -1))).toBeNull();
-    expect(parseBattleQuery(`${query}AA`)).toBeNull();
+    const hash = encodeBattleHash(battle());
+    expect(parseBattleHash('#')).toBeNull();
+    expect(parseBattleHash('#5')).toBeNull();
+    expect(parseBattleHash(hash.slice(0, -1))).toBeNull();
+    expect(parseBattleHash(`${hash}AA`)).toBeNull();
   });
 
   test('returns null when nothing battle-related is present', () => {
-    expect(parseBattleQuery('')).toBeNull();
-    expect(parseBattleQuery('v=3')).toBeNull();
-    expect(parseBattleQuery('v=3&utm_source=discord&d.unknown=1')).toBeNull();
+    expect(parseBattleHash('')).toBeNull();
+    expect(parseBattleHash('#results')).toBeNull();
   });
 
-  test('ignores unknown params alongside valid ones', () => {
-    const decoded = parseBattleQuery(
-      'v=3&utm_source=discord&a.cruiser=2&a.cruiser.warp=9'
+  test('drops NPCs from attacker fleets', () => {
+    const decoded = parseBattleHash(
+      battleLink(
+        {},
+        {
+          ships: [
+            { preset: 'ancient', quantity: 2 },
+            { preset: 'starbase', quantity: 1 },
+            { preset: 'cruiser', quantity: 1 },
+          ],
+        }
+      )
     )!;
-    expect(decoded[1].shipTypes[0].quantity).toBe(2);
-    expect(decoded[1].shipTypes[0].config).toEqual(
-      parseBattleQuery('v=3&a.cruiser=2')![1].shipTypes[0].config
-    );
-  });
-
-  test('drops NPCs, starbases, and orbitals from attacker fleets', () => {
-    const decoded = parseBattleQuery(
-      'v=3&a.ancient=2&a.starbase=1&a.cruiser=1'
-    )!;
-    expect(decoded[1].shipTypes.map((s) => s.type)).toEqual([ShipType.Cruiser]);
+    expect(decoded[1].shipTypes.map((s) => s.type)).toEqual([
+      ShipType.Starbase,
+      ShipType.Cruiser,
+    ]);
   });
 
   test('does not mix player and NPC ships in the defender fleet', () => {
-    const decoded = parseBattleQuery('v=3&d.cruiser=1&d.ancient=2')!;
+    const decoded = parseBattleHash(
+      battleLink({
+        ships: [
+          { preset: 'cruiser', quantity: 1 },
+          { preset: 'ancient', quantity: 2 },
+        ],
+      })
+    )!;
     expect(decoded[0].shipTypes.map((s) => s.type)).toEqual([ShipType.Cruiser]);
   });
 
-  test('keeps only one entry per ship type', () => {
-    const decoded = parseBattleQuery('v=3&d.ancient=2&d.ancient-wa=1')!;
-    expect(decoded[0].shipTypes).toHaveLength(1);
-    expect(decoded[0].shipTypes[0].quantity).toBe(2);
-  });
-
-  test('creates intermediate empty fleets for high attacker keys', () => {
-    const decoded = parseBattleQuery('v=3&a3.cruiser=1')!;
-    expect(decoded).toHaveLength(4);
-    expect(decoded[3].shipTypes[0].type).toBe(ShipType.Cruiser);
-    expect(decoded[1].shipTypes).toHaveLength(0);
-  });
-
-  test('round-trips faction and board color metadata', () => {
-    const decoded = parseBattleQuery(
-      'v=3&d.faction=terran&d.color=green&a.faction=rho-indi&a.color=blue'
-    )!;
-
-    expect(decoded[0].factionId).toBe('terran');
-    expect(decoded[0].colorId).toBe('green');
-    expect(decoded[1].factionId).toBe('rho-indi');
-    expect(decoded[1].colorId).toBe('blue');
-  });
-
   test('drops dreadnoughts from Rho Indi fleets while decoding', () => {
-    const decoded = parseBattleQuery(
-      'v=3&a.dreadnought=2&a.cruiser=1&a.faction=rho-indi'
+    const decoded = parseBattleHash(
+      battleLink(
+        {},
+        {
+          factionId: 'rho-indi',
+          ships: [
+            { preset: 'dreadnought', quantity: 2 },
+            { preset: 'cruiser', quantity: 1 },
+          ],
+        }
+      )
     )!;
 
     expect(decoded[1].shipTypes.map((ship) => ship.type)).toEqual([
@@ -390,16 +383,26 @@ describe('parseBattleQuery', () => {
   });
 
   test('reconciles faction-invalid structures while decoding', () => {
-    const exiles = parseBattleQuery('v=3&d.starbase=3&d.faction=exiles')!;
+    const exiles = parseBattleHash(
+      battleLink({
+        factionId: 'exiles',
+        ships: [{ preset: 'starbase', quantity: 3 }],
+      })
+    )!;
     expect(exiles[0].shipTypes).toEqual([
       expect.objectContaining({
         type: ShipType.Orbital,
-        quantity: 1,
+        quantity: 3,
         config: expect.objectContaining({ initiative: 0 }),
       }),
     ]);
 
-    const terran = parseBattleQuery('v=3&d.orbital=1&d.faction=terran')!;
+    const terran = parseBattleHash(
+      battleLink({
+        factionId: 'terran',
+        ships: [{ preset: 'orbital', quantity: 1 }],
+      })
+    )!;
     expect(terran[0].shipTypes).toEqual([
       expect.objectContaining({
         type: ShipType.Starbase,
@@ -409,41 +412,42 @@ describe('parseBattleQuery', () => {
     ]);
   });
 
-  test('decodes parts independent of parameter order', () => {
-    const first = parseBattleQuery(
-      'v=3&a.interceptor=2&a.interceptor.parts=nus-plc-_-nud'
+  test('falls back to the starting blueprint for parts a ship cannot use', () => {
+    const [defender] = parseBattleHash(
+      battleLink({
+        ships: [
+          {
+            preset: 'starbase',
+            quantity: 1,
+            // Structures cannot carry a drive.
+            blueprint: {
+              slots: ['elc', 'nud', 'ioc', 'hul', 'hul'],
+              muonSource: false,
+            },
+          },
+        ],
+      })
     )!;
-    const second = parseBattleQuery(
-      'v=3&a.interceptor.parts=nus-plc-_-nud&a.interceptor=2'
-    )!;
-    expect(second).toEqual(first);
-    expect(second[1].shipTypes[0].quantity).toBe(2);
-    expect(second[1].shipTypes[0].blueprint?.slots).toEqual([
-      'nus',
-      'plc',
-      null,
-      'nud',
-    ]);
-    expect(second[1].shipTypes[0].config.cannons?.plasma).toBe(1);
+    expect(defender.shipTypes[0].blueprint).toEqual(
+      createStartingBlueprint(ShipType.Starbase)
+    );
   });
 
-  test('falls back to the starting blueprint for missing or malformed parts', () => {
-    const starting = createStartingBlueprint(ShipType.Interceptor, 'orion');
-    for (const parts of ['', '&a.interceptor.parts=nus-community-_-nud']) {
-      const ship = parseBattleQuery(
-        `v=3&a.faction=orion&a.interceptor=1${parts}`
-      )![1].shipTypes[0];
-      expect(ship.blueprint).toEqual(starting);
-      expect(ship.config).toEqual(
-        calculateBlueprint(ShipType.Interceptor, starting, 'orion').config
-      );
-    }
-
-    const driveOnStructure = parseBattleQuery(
-      'v=3&d.starbase=1&d.starbase.parts=elc-_-ioc-hul-nud'
+  test('keeps the same discovery on several ships in a fleet', () => {
+    const blueprints = [
+      { slots: ['nus', 'ioc', 'shh', 'nud'], muonSource: true },
+      { slots: ['elc', 'ioc', 'shh', 'nus', 'hul', 'nud'], muonSource: true },
+    ];
+    const [defender] = parseBattleHash(
+      battleLink({
+        ships: [
+          { preset: 'interceptor', quantity: 1, blueprint: blueprints[0] },
+          { preset: 'cruiser', quantity: 1, blueprint: blueprints[1] },
+        ],
+      })
     )!;
-    expect(driveOnStructure[0].shipTypes[0].blueprint).toEqual(
-      createStartingBlueprint(ShipType.Starbase)
+    expect(defender.shipTypes.map((ship) => ship.blueprint!)).toEqual(
+      blueprints
     );
   });
 });
@@ -452,12 +456,12 @@ describe('battleUrl', () => {
   test('builds a full URL from the current location', () => {
     const url = battleUrl(battle());
     expect(url.startsWith(window.location.origin)).toBe(true);
-    expect(url).toContain(`?${encodeBattleQuery(battle())}`);
+    expect(url).toContain(encodeBattleHash(battle()));
   });
 });
 
 describe('formatChatReport', () => {
-  const results = exactResults({
+  const results = simulationResults({
     victoryProbability: { 'fleet-0': 0.218, 'fleet-1': 0.734 },
     drawProbability: 0.048,
     expectedSurvivors: {
@@ -478,31 +482,7 @@ describe('formatChatReport', () => {
     expect(report).toContain('Attacker   73.4%');
     expect(report).toContain('Draw        4.8%');
     expect(report).toContain('Avg survivors (wins): Attacker 1.4× Cruiser');
-    expect(report).toContain('Exact · optimal targeting · deterministic');
     expect(report.endsWith('https://example.com/?v=1')).toBe(true);
-  });
-
-  test('labels fallback and sampled results with their method', () => {
-    const fallback = formatChatReport(
-      battle(),
-      exactResults({ ...results, methodLabel: 'Exact · DPS targeting' })
-    );
-    expect(fallback).toContain('Exact · DPS targeting · deterministic');
-
-    const sampled = formatChatReport(
-      battle(),
-      monteCarloResults({
-        victoryProbability: results.victoryProbability,
-        drawProbability: results.drawProbability,
-        expectedSurvivors: results.expectedSurvivors,
-        iterations: 1063,
-      })
-    );
-    const lines = sampled.split('\n');
-    expect(lines[lines.length - 2]).toBe(
-      `Monte Carlo · DPS targeting · ${(1063).toLocaleString()} iterations`
-    );
-    expect(lines[lines.length - 1]).toBe('```');
   });
 
   test('wraps the odds table in a code fence for chat clients', () => {
@@ -510,6 +490,13 @@ describe('formatChatReport', () => {
     const lines = report.split('\n');
     expect(lines[1]).toBe('```');
     expect(lines[lines.length - 1]).toBe('```');
+  });
+
+  test('says when the odds come from a fallback', () => {
+    const fallbackNote = 'Too complex for Optimal. Used Max DPS removal.';
+    expect(formatChatReport(battle(), { ...results, fallbackNote })).toContain(
+      `\n\n${fallbackNote}\n\`\`\``
+    );
   });
 
   test('draws bars proportional to the odds', () => {
@@ -523,8 +510,8 @@ describe('formatChatReport', () => {
   test('omits the draw row and survivors when empty', () => {
     const report = formatChatReport(
       battle(),
-      exactResults({
-        victoryProbability: { Defender: 1, Attacker: 0 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 1, 'fleet-1': 0 },
         drawProbability: 0,
         expectedSurvivors: {},
       })
@@ -532,6 +519,5 @@ describe('formatChatReport', () => {
     expect(report).not.toContain('Draw');
     expect(report).not.toContain('Avg survivors');
     expect(report).toContain('Attacker    0.0%');
-    expect(report).toContain('Exact · optimal targeting · deterministic');
   });
 });

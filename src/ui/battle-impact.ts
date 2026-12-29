@@ -156,17 +156,16 @@ interface FleetReputationDrawSummary {
 }
 
 /**
- * Optional engagement-boundary telemetry for n-way battles. Each fleet entry
- * is the total composition destroyed in engagements involving that fleet for
- * this terminal outcome. An absent fleet key means it did not participate in
- * an engagement on that outcome. Attribution to an individual shot is
- * unnecessary.
+ * `destroyedShipsCreditedToFleet` holds everything destroyed in engagements
+ * involving each fleet. A fleet without an entry never reached an engagement.
  */
 export interface ReputationSurvivorDistributionEntry extends SurvivorDistributionEntry {
-  destroyedShipsCreditedToFleet?: Record<
+  destroyedShipsCreditedToFleet: Record<
     string,
     Partial<Record<ShipType, number>>
   >;
+  /** Fleets removed alive by the only engagement they fought (see engine). */
+  retreatedFromOnlyBattle: string[];
 }
 
 export type ReputationDrawDistributionResult =
@@ -176,22 +175,19 @@ export type ReputationDrawDistributionResult =
     }
   | {
       available: false;
-      reason: 'no-outcomes' | 'engagement-credit-required';
+      reason: 'no-outcomes';
     };
 
 /**
  * Calculates reputation tile draws for every fleet in the combat setup.
  *
  * Rules assumption: participation is one draw, destroyed hull reputation is
- * added one-for-one, and the combined total is capped at five draws. Explicit
- * engagement credit is authoritative for every battle size. Legacy two-fleet
- * outcomes may derive losses from terminal survivors when telemetry is absent;
- * n-way outcomes require it. A fleet that never reaches an engagement receives
- * zero draws for that outcome, and a fleet that retreated from every battle it
- * fought loses the participation draw (see retreatedFromEveryBattle).
- *
- * `fleets` lists the participating fleets in battle order, defender first and
- * latest entrant last, as the combat engines resolve them.
+ * added one-for-one, and the combined total is capped at five draws. A fleet
+ * that never reaches an engagement receives zero draws for that outcome, and a
+ * fleet that retreated from the only battle it fought loses the participation
+ * draw: the Retreat Penalty (RB p.21; FAQ p.30), after the retreat the Stalemate
+ * rule requires (RB p.20). One tile covers participating in "one or more
+ * battles", so a fleet that fought an earlier battle keeps it.
  */
 export function calculateReputationDrawDistributions(
   fleets: readonly FleetState[],
@@ -206,59 +202,19 @@ export function calculateReputationDrawDistributions(
     return { available: false, reason: 'no-outcomes' };
   }
 
-  const isTwoFleetBattle = fleets.length === 2;
-  if (
-    !isTwoFleetBattle &&
-    outcomes.some(
-      (outcome) => outcome.destroyedShipsCreditedToFleet === undefined
-    )
-  ) {
-    return { available: false, reason: 'engagement-credit-required' };
-  }
-
-  const initialCounts = new Map(
-    fleets.map((fleet) => [fleet.id, shipCounts(fleet)])
-  );
   const probabilityByFleet = new Map<string, ReputationDrawProbabilities>(
     fleets.map((fleet) => [fleet.id, emptyReputationDrawProbabilities()])
   );
 
   for (const outcome of outcomes) {
-    for (let fleetIndex = 0; fleetIndex < fleets.length; fleetIndex++) {
-      const fleet = fleets[fleetIndex];
-      let draws: ReputationDrawCount;
-      if (outcome.destroyedShipsCreditedToFleet !== undefined) {
-        if (
-          !Object.prototype.hasOwnProperty.call(
-            outcome.destroyedShipsCreditedToFleet,
-            fleet.id
+    for (const fleet of fleets) {
+      const destroyed = outcome.destroyedShipsCreditedToFleet[fleet.id];
+      const draws = destroyed
+        ? reputationDrawCount(
+            destroyed,
+            !outcome.retreatedFromOnlyBattle.includes(fleet.id)
           )
-        ) {
-          draws = 0;
-        } else {
-          draws = reputationDrawCount(
-            outcome.destroyedShipsCreditedToFleet[fleet.id] ?? {},
-            !retreatedFromEveryBattle(
-              fleets,
-              fleetIndex,
-              outcome,
-              initialCounts
-            )
-          );
-        }
-      } else if (isTwoFleetBattle) {
-        const opponent = fleets[1 - fleetIndex];
-        draws = reputationDrawCount(
-          destroyedComposition(
-            initialCounts.get(opponent.id)!,
-            outcome.survivors[opponent.id]
-          )
-        );
-      } else {
-        // N-way outcomes without telemetry are rejected above.
-        draws = 0;
-      }
-
+        : 0;
       const probabilities = probabilityByFleet.get(fleet.id)!;
       probabilities[draws] = (probabilities[draws] ?? 0) + outcome.probability;
     }
@@ -339,26 +295,9 @@ function survivorCost(
   return cost;
 }
 
-function destroyedComposition(
-  initialCounts: ReadonlyMap<ShipType, number>,
-  survivors: Record<string, number> | undefined
-): Partial<Record<ShipType, number>> {
-  const destroyed: Partial<Record<ShipType, number>> = {};
-  for (const [type, initialCount] of initialCounts) {
-    const survivorCount = Math.min(
-      initialCount,
-      nonNegativeFinite(survivors?.[type])
-    );
-    if (survivorCount < initialCount) {
-      destroyed[type] = initialCount - survivorCount;
-    }
-  }
-  return destroyed;
-}
-
 function reputationDrawCount(
   destroyed: Partial<Record<ShipType, number>>,
-  participation = true
+  participation: boolean
 ): ReputationDrawCount {
   let destroyedReputation = 0;
   for (const [type, count] of Object.entries(destroyed)) {
@@ -369,46 +308,6 @@ function reputationDrawCount(
     5,
     (participation ? 1 : 0) + Math.floor(destroyedReputation)
   ) as ReputationDrawCount;
-}
-
-// The engines resolve a stalemate, and a sampled battle that reaches the round
-// cap, by removing that engagement's attacker with its ships alive: the Retreat
-// the Stalemate rule requires (RB p.20). Under the Retreat Penalty (RB p.21;
-// FAQ p.30) a fleet whose remaining ships all retreat from a battle draws no
-// tile for participating in it, but one tile covers participating in "one or
-// more battles", so only a fleet retreating from the only battle it fought
-// loses the draw. Both engines record those fleets per outcome. Outcomes from
-// older callers without the record fall back to an inference from battle
-// order: every attacker after the first engagement has fought before, except
-// after an intermediate draw, so only the last-listed fleet can retreat from
-// its first battle, and it fought one exactly when it destroyed the whole
-// fleet listed above it.
-function retreatedFromEveryBattle(
-  fleets: readonly FleetState[],
-  fleetIndex: number,
-  outcome: ReputationSurvivorDistributionEntry,
-  initialCounts: ReadonlyMap<string, ReadonlyMap<ShipType, number>>
-): boolean {
-  const fleet = fleets[fleetIndex];
-  if (outcome.retreatedFromOnlyBattle !== undefined) {
-    return outcome.retreatedFromOnlyBattle.includes(fleet.id);
-  }
-  if (!Object.prototype.hasOwnProperty.call(outcome, 'lastFleetStanding')) {
-    return false;
-  }
-  if (outcome.lastFleetStanding === fleet.id) return false;
-  const survivors = outcome.survivors[fleet.id] ?? {};
-  if (!Object.values(survivors).some((count) => nonNegativeFinite(count) > 0)) {
-    return false;
-  }
-  if (fleetIndex === 0 || fleetIndex !== fleets.length - 1) return false;
-
-  const firstOpponent = fleets[fleetIndex - 1];
-  const credited = outcome.destroyedShipsCreditedToFleet?.[fleet.id] ?? {};
-  for (const [type, count] of initialCounts.get(firstOpponent.id)!) {
-    if (nonNegativeFinite(credited[type]) < count) return true;
-  }
-  return false;
 }
 
 function positiveProbabilityOutcomes<T extends { probability: number }>(

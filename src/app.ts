@@ -1,30 +1,26 @@
 import type { CombatRunResult } from '@calc/combat-runner';
 import { calculatePopulationBombardment } from '@calc/population-bombardment';
+import type { Fleet } from '@calc/fleet';
 import { ShipType } from '@calc/ship';
+import { DamageType } from 'src/constants';
 import '@ui/components/fleet';
 import type { FleetElement } from '@ui/components/fleet';
 import '@ui/components/results';
 import {
   state,
   addFleet,
+  isNpcFleet,
   onFleetsChanged,
   resetFleets,
   replaceFleets,
   setSimulationResults,
 } from '@ui/state';
-import type { SurvivorDistributionEntry } from '@ui/state';
-import { encodeBattleQuery, parseBattleQuery } from '@ui/share';
-import {
-  deriveFleetNames,
-  deriveShortFleetNames,
-  fleetColor,
-  MAX_FLEETS,
-} from '@ui/fleet-metadata';
-import { loadSetup, saveSetup } from '@ui/storage';
-import { resultClassNameForFleet } from '@ui/result-presentation';
+import { encodeBattleHash, parseBattleHash } from '@ui/share';
+import { deriveFleetNames, MAX_FLEETS } from '@ui/fleet-metadata';
 import {
   calculateMaterialLosses,
   calculateReputationDrawDistributions,
+  type ReputationSurvivorDistributionEntry,
 } from '@ui/battle-impact';
 import {
   BrowserCombatClient,
@@ -42,7 +38,6 @@ import {
 const AUTO_SIMULATE_DELAY_MS = 200;
 let combatClient: CombatClient | undefined;
 let combatRequestVersion = 0;
-let combatStatus: 'idle' | 'updating' | 'error' = 'idle';
 let combatClientFactory: () => CombatClient = () => new BrowserCombatClient();
 
 function setCombatClientFactoryForTests(factory?: () => CombatClient) {
@@ -89,13 +84,6 @@ function updateFleetNames() {
   });
 }
 
-function refreshFleetMetadata() {
-  updateFleetNames();
-  document
-    .querySelectorAll<FleetElement>('#fleets > calc-fleet')
-    .forEach((fleetElement) => fleetElement.refreshMetadata());
-}
-
 function addFleetHandler() {
   if (state.fleets.length >= MAX_FLEETS) return;
   addFleet();
@@ -109,21 +97,30 @@ function clearAll() {
   renderResults();
 }
 
-// Mirrors the current fleets into the query string on every change, so the
-// address bar is always a shareable link to the battle being set up.
+// Opens an empty home page as a new history entry, so the Back button returns
+// to the battle that was there.
+function openEmptyHome() {
+  if (window.location.pathname + window.location.hash !== '/') {
+    window.history.pushState(null, '', '/');
+  }
+  handleRouteChange();
+  clearAll();
+}
+
+// Mirrors the current fleets into the URL hash on every change, so the address
+// bar is a shareable link to the battle being set up.
 function syncBattleUrl() {
-  const query = encodeBattleQuery(state.fleets);
   window.history.replaceState(
     null,
     '',
-    window.location.pathname + (query ? `?${query}` : '')
+    window.location.pathname + encodeBattleHash(state.fleets)
   );
 }
 
-// Loads a shared battle from the query string. Returns true if one was loaded.
+// Loads a shared battle from the URL hash. Returns true if one was loaded.
 // Rendering the answer is left to the auto-simulate pass the load triggers.
 function loadSharedBattle(): boolean {
-  const fleets = parseBattleQuery(window.location.search);
+  const fleets = parseBattleHash(window.location.hash);
   if (!fleets) return false;
 
   replaceFleets(fleets);
@@ -131,15 +128,13 @@ function loadSharedBattle(): boolean {
   return true;
 }
 
-// Restores the last in-progress setup from local storage (table play: reopen
-// the phone, tweak the previous fight). Returns true if one was restored.
-function restoreSavedSetup(): boolean {
-  const fleets = loadSetup();
-  if (!fleets) return false;
-
-  replaceFleets(fleets);
-  renderFleets();
-  return true;
+// On the home page the address is the battle, and no hash means an empty one.
+// Editing the hash or going back does not reload the page, so follow it here.
+function handleLocationChange() {
+  handleRouteChange();
+  if (window.location.pathname !== '/') return;
+  if (window.location.hash === encodeBattleHash(state.fleets)) return;
+  if (!loadSharedBattle()) clearAll();
 }
 
 let autoSimulateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -148,29 +143,23 @@ function fleetHasShips(fleet: (typeof state.fleets)[number]): boolean {
   return fleet.shipTypes.some((shipType) => shipType.quantity > 0);
 }
 
-// There is no Simulate button: every fleet change re-solves the battle after a
-// short pause. Empty fleets sit out, and at least two populated fleets are
-// required so stale odds never linger next to a half-edited setup.
-function setCombatStatus(status: typeof combatStatus) {
-  combatStatus = status;
+function setCombatStatus(status: 'idle' | 'updating' | 'error') {
   const section = document.querySelector('.results-section');
   const statusElement = document.getElementById('results-status');
   section?.setAttribute('aria-busy', String(status === 'updating'));
 
   if (statusElement) {
-    statusElement.hidden = status === 'idle';
-    statusElement.classList.toggle('results-status--error', status === 'error');
+    statusElement.hidden = status !== 'error';
     statusElement.textContent =
-      status === 'updating'
-        ? 'Updating odds…'
-        : status === 'error'
-          ? 'Unable to calculate odds. Change the setup to try again.'
-          : '';
+      status === 'error'
+        ? 'Unable to calculate odds. Change the setup to try again.'
+        : '';
   }
-
-  renderLiveBar();
 }
 
+// There is no Simulate button: every fleet change re-solves the battle after a
+// short pause. Empty fleets sit out, and at least two populated fleets are
+// required so stale odds never linger next to a half-edited setup.
 function scheduleAutoSimulate() {
   clearTimeout(autoSimulateTimer);
   combatClient?.cancel();
@@ -185,6 +174,9 @@ function scheduleAutoSimulate() {
     return;
   }
 
+  // Old odds stay up until new ones replace them. Before the first odds, keep the
+  // empty card in step with the fleets.
+  if (!state.simulationResults) renderResults();
   setCombatStatus('updating');
   autoSimulateTimer = setTimeout(() => {
     void simulate(requestVersion);
@@ -209,8 +201,29 @@ async function simulate(requestVersion: number) {
       return;
     }
     console.error('Unable to calculate combat odds', error);
+    setSimulationResults(null);
+    renderResults();
     setCombatStatus('error');
   }
+}
+
+function fallbackNote(
+  result: CombatRunResult,
+  engineFleets: readonly Fleet[]
+): string | null {
+  const lostOptimal =
+    result.tier !== 'exact-optimal' &&
+    engineFleets.some((fleet) => fleet.getDamageType() === DamageType.OPTIMAL);
+
+  if (result.method === 'monte-carlo') {
+    const count = result.iterations ?? 0;
+    const battles = `${count.toLocaleString('en-US')} simulated ${count === 1 ? 'battle' : 'battles'}`;
+    const estimate = `Too complex to solve exactly. Estimated from ${battles}`;
+    return lostOptimal
+      ? `${estimate}, using Max DPS removal instead of Optimal.`
+      : `${estimate}.`;
+  }
+  return lostOptimal ? 'Too complex for Optimal. Used Max DPS removal.' : null;
 }
 
 function applySimulationResult(
@@ -220,8 +233,8 @@ function applySimulationResult(
   const engineFleets = buildEngineFleets(fleetInputs);
   const participatingFleets = state.fleets.filter(fleetHasShips);
   const survivorDistribution =
-    result.survivorDistribution as SurvivorDistributionEntry[];
-  const common = {
+    result.survivorDistribution as ReputationSurvivorDistributionEntry[];
+  setSimulationResults({
     // Engine maps remain keyed by stable fleet IDs. Components translate those
     // IDs to the current display names only while rendering.
     victoryProbability: result.lastFleetStanding,
@@ -240,7 +253,9 @@ function applySimulationResult(
       survivorDistribution,
       {
         defenderFleetName: state.fleets[0]?.id,
-        automaticWipe: state.fleets[0]?.factionId === 'planta',
+        automaticWipe:
+          state.fleets[0]?.factionId === 'planta' &&
+          !isNpcFleet(state.fleets[0]),
         // Only an Orbital crewed by an Exiles cube fights as a ship, and its
         // cube is lost with it (Outcasts species sheet).
         populationOnDefenderShips: { [ShipType.Orbital]: 1 },
@@ -250,121 +265,14 @@ function applySimulationResult(
       participatingFleets,
       survivorDistribution
     ),
-    timeTaken: result.timeTaken,
-    targeting: result.targeting,
-    tier: result.tier,
-    methodLabel: result.methodLabel,
-    diagnostics: result.diagnostics,
-  };
-
-  if (result.method === 'exact') {
-    setSimulationResults({
-      ...common,
-      method: 'exact',
-    });
-  } else {
-    setSimulationResults({
-      ...common,
-      method: 'monte-carlo',
-      iterations: result.iterations ?? 0,
-    });
-  }
+    fallbackNote: fallbackNote(result, engineFleets),
+  });
 }
 
 function renderResults() {
   const resultsContainer = document.getElementById('results-container');
   if (!resultsContainer) return;
-  resultsContainer.innerHTML = '';
-
-  if (state.simulationResults) {
-    const resultsElement = document.createElement('calc-results');
-    resultsContainer.appendChild(resultsElement);
-  }
-
-  renderLiveBar();
-}
-
-// The sticky bar: leading outcome plus a mini odds strip, always in reach while
-// editing. Hidden when there are no results or the About page is open.
-function renderLiveBar() {
-  const bar = document.getElementById('live-bar');
-  if (!bar) return;
-
-  const results = state.simulationResults;
-  if (!results || window.location.pathname === '/about') {
-    bar.hidden = true;
-    return;
-  }
-
-  const shortFleetNames = deriveShortFleetNames(state.fleets);
-  const outcomes: Array<{
-    label: string;
-    probability: number;
-    className: string;
-    color?: string;
-  }> = state.fleets.map((fleet, index) => {
-    const color = fleetColor(fleet.colorId, index);
-    return {
-      label: shortFleetNames[index],
-      probability: results.victoryProbability[fleet.id] ?? 0,
-      className: resultClassNameForFleet(index),
-      color: color.color,
-    };
-  });
-  if (results.drawProbability > 0) {
-    outcomes.push({
-      label: 'Draw',
-      probability: results.drawProbability,
-      className: resultClassNameForFleet(null, true),
-      color: undefined,
-    });
-  }
-
-  const leader = outcomes.reduce((best, outcome) =>
-    outcome.probability > best.probability ? outcome : best
-  );
-  const verdict = bar.querySelector('.live-verdict')!;
-  verdict.textContent = `${leader.label} ${(leader.probability * 100).toFixed(1)}%`;
-  verdict.className = `live-verdict ${leader.className}`;
-  (verdict as HTMLElement).style.setProperty(
-    '--fleet-result-source',
-    leader.color ?? ''
-  );
-  const resultSummary = `${leader.label} ${(leader.probability * 100).toFixed(1)} percent`;
-  const liveLabel = bar.querySelector('.live-label')!;
-  if (combatStatus === 'updating') {
-    bar.dataset.status = 'updating';
-    liveLabel.textContent = 'Updating odds';
-    bar.setAttribute(
-      'aria-label',
-      `Updating odds. Showing previous result: ${resultSummary}`
-    );
-  } else if (combatStatus === 'error') {
-    bar.dataset.status = 'error';
-    liveLabel.textContent = 'Previous odds';
-    bar.setAttribute(
-      'aria-label',
-      `Calculation failed. View previous result: ${resultSummary}`
-    );
-  } else {
-    delete bar.dataset.status;
-    liveLabel.textContent = 'Live odds';
-    bar.setAttribute('aria-label', `View full results. ${resultSummary}`);
-  }
-
-  const odds = bar.querySelector('.live-odds')!;
-  odds.innerHTML = '';
-  outcomes
-    .filter((outcome) => outcome.probability > 0)
-    .forEach((outcome) => {
-      const segment = document.createElement('i');
-      segment.className = outcome.className;
-      segment.style.width = `${outcome.probability * 100}%`;
-      segment.style.setProperty('--fleet-result-source', outcome.color ?? '');
-      odds.appendChild(segment);
-    });
-
-  bar.hidden = false;
+  resultsContainer.replaceChildren(document.createElement('calc-results'));
 }
 
 function handleRouteChange() {
@@ -385,8 +293,8 @@ function handleRouteChange() {
       aboutContent.hidden = false;
       break;
     default:
-      // Preserve the query string: shared battle links carry their state there.
-      window.history.replaceState(null, '', '/' + window.location.search);
+      // Preserve the hash: shared battle links carry their state there.
+      window.history.replaceState(null, '', '/' + window.location.hash);
       homeContent.hidden = false;
       aboutContent.hidden = true;
       break;
@@ -398,8 +306,6 @@ function handleRouteChange() {
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-
-  renderLiveBar();
 }
 
 let disposeInit: (() => void) | undefined;
@@ -420,47 +326,42 @@ function init(): () => void {
   };
 
   listen(document.getElementById('add-fleet-btn')!, 'click', addFleetHandler);
-  listen(document.getElementById('clear-all-btn')!, 'click', clearAll);
+  listen(document.getElementById('clear-all-btn')!, 'click', openEmptyHome);
 
-  // Tapping the live bar jumps to the full report.
-  const liveBar = document.getElementById('live-bar');
-  if (liveBar) {
-    listen(liveBar, 'click', () => {
-      document
-        .getElementById('results-container')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  listen(document, 'fleet-removed', () => renderFleets());
+
+  document
+    .querySelectorAll<HTMLAnchorElement>('.main-header a')
+    .forEach((link) => {
+      listen(link, 'click', (event) => {
+        const { metaKey, ctrlKey, shiftKey } = event as MouseEvent;
+        // Leave opening a new tab or window to the browser.
+        if (metaKey || ctrlKey || shiftKey) return;
+        event.preventDefault();
+        const path = link.getAttribute('href')!;
+        // Pages have plain addresses, so home opens empty.
+        if (path === '/') {
+          openEmptyHome();
+        } else if (path !== window.location.pathname) {
+          window.history.pushState(null, '', path);
+          handleRouteChange();
+        }
+        window.scrollTo(0, 0);
+      });
     });
-  }
-
-  const rerenderFleets = () => renderFleets();
-  listen(document, 'fleet-removed', rerenderFleets);
-  listen(document, 'fleet-order-changed', rerenderFleets);
-  listen(document, 'fleet-metadata-changed', refreshFleetMetadata);
-
-  document.querySelectorAll('.nav-link').forEach((link) => {
-    listen(link, 'click', (e) => {
-      e.preventDefault();
-      const href = (e.currentTarget as HTMLAnchorElement).getAttribute('href');
-      if (href && href !== window.location.pathname) {
-        // Carry the battle query along so navigating doesn't lose the setup.
-        window.history.pushState(null, '', href + window.location.search);
-        handleRouteChange();
-      }
-    });
-  });
 
   cleanups.push(onFleetsChanged(syncBattleUrl));
-  cleanups.push(onFleetsChanged(() => saveSetup(state.fleets)));
   cleanups.push(onFleetsChanged(scheduleAutoSimulate));
 
-  // A battle in the URL wins; otherwise pick up where the last session left
-  // off. Either path triggers an auto-simulate via the change notification.
-  if (!loadSharedBattle() && !restoreSavedSetup()) {
+  // Without a battle in the URL the app starts empty.
+  if (!loadSharedBattle()) {
     renderFleets();
+    renderResults();
   }
 
   handleRouteChange();
-  listen(window, 'popstate', handleRouteChange);
+  listen(window, 'popstate', handleLocationChange);
+  listen(window, 'hashchange', handleLocationChange);
 
   const dispose = () => {
     // A disposer may outlive the init that created it (for example during hot

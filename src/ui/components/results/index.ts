@@ -6,23 +6,18 @@ import {
   state,
   type SimulationResults,
 } from '@ui/state';
-import {
-  battleUrl,
-  copyToClipboard,
-  formatChatReport,
-  methodSummary,
-} from '@ui/share';
+import { battleUrl, copyToClipboard, formatChatReport } from '@ui/share';
 import { deriveShortFleetNames, fleetColor } from '@ui/fleet-metadata';
-import { formatCompactFleetComposition } from '@ui/fleet-composition';
-import { resultClassesForFleet } from '@ui/result-presentation';
+import {
+  formatCompactFleetComposition,
+  survivorsInFleetOrder,
+} from '@ui/fleet-composition';
 import { isNpcComposition } from '@ui/fleet-rules';
 import { MAX_POPULATION_DAMAGE_BUCKET } from '@calc/population-bombardment';
 
-const ODDS_PERCENT_ONLY_THRESHOLD = 0.2;
-const ODDS_SLIVER_THRESHOLD = 0.035;
-const ODDS_MINIMUM_BASIS_PERCENT = 0.75;
-
 export class ResultsElement extends HTMLElement {
+  private copyFeedbackTimer?: ReturnType<typeof setTimeout>;
+
   connectedCallback() {
     this.innerHTML = html;
     this.bindShareActions();
@@ -32,33 +27,72 @@ export class ResultsElement extends HTMLElement {
   }
 
   // No scrolling here: results re-render on every auto-simulate, and yanking
-  // the viewport mid-edit would fight the user. The mobile live bar (and the
-  // fact that desktop shows results in place) covers discovery.
+  // the viewport mid-edit would fight the user.
   render() {
-    const results = state.simulationResults!;
+    const results = state.simulationResults;
+    const card = this.querySelector('.results-card')!;
+    card.classList.toggle('results-card--empty', !results);
+    this.querySelector<HTMLButtonElement>('.copy-summary-btn')!.disabled =
+      !results;
+    this.querySelector<HTMLDetailsElement>('.detailed-outcomes')!.hidden =
+      !results;
+    if (!results) {
+      this.renderEmpty();
+      return;
+    }
 
     this.renderWinPercentages(results);
+    const note = this.querySelector<HTMLElement>('.fallback-note')!;
+    note.hidden = !results.fallbackNote;
+    note.textContent = results.fallbackNote;
     this.renderDetailedOutcomes(results);
     this.renderSurvivors(results);
   }
 
+  // The same card before there are odds: every fleet, with dashes for numbers.
+  private renderEmpty() {
+    const list = this.querySelector('.odds-list')!;
+    const grid = this.querySelector('#survivors-grid')!;
+    this.querySelector('.odds-bar')!.innerHTML = '';
+    list.innerHTML = '';
+    grid.innerHTML = '';
+
+    for (const fleet of state.fleets) {
+      list.appendChild(this.createOddsItem(fleet.id, '–'));
+      const ships = fleet.shipTypes
+        .filter((ship) => ship.quantity > 0)
+        .map((ship): [string, string] => [ship.type, '–']);
+      grid.appendChild(
+        this.createSurvivorCard(
+          fleet.id,
+          ships.length > 0 ? ships : [['–', '']]
+        )
+      );
+    }
+  }
+
+  private createOddsItem(fleetKey: string, text: string): HTMLElement {
+    const item = document.createElement('li');
+    item.className = 'odds-item';
+    const name = document.createElement('span');
+    name.textContent = this.fleetLabel(fleetKey);
+    const value = document.createElement('strong');
+    value.textContent = text;
+    item.append(name, ' ', value);
+    this.applyResultColor(item, fleetKey);
+    return item;
+  }
+
   private bindShareActions() {
-    const linkBtn = this.querySelector('.copy-link-btn') as HTMLButtonElement;
-    const chatBtn = this.querySelector('.copy-chat-btn') as HTMLButtonElement;
-
-    linkBtn.addEventListener('click', async () => {
-      const copied = await copyToClipboard(battleUrl(state.fleets));
-      this.flashCopyFeedback(linkBtn, copied);
-    });
-
-    chatBtn.addEventListener('click', async () => {
+    const button = this.querySelector('.copy-summary-btn') as HTMLButtonElement;
+    const label = button.textContent;
+    button.addEventListener('click', async () => {
       const report = formatChatReport(
         state.fleets,
         state.simulationResults!,
         battleUrl(state.fleets)
       );
-      const copied = await copyToClipboard(report);
-      this.flashCopyFeedback(chatBtn, copied);
+      this.flashCopyFeedback(button, label, await copyToClipboard(report));
     });
   }
 
@@ -105,38 +139,40 @@ export class ResultsElement extends HTMLElement {
     });
   }
 
-  private flashCopyFeedback(button: HTMLButtonElement, copied: boolean) {
-    const label = button.textContent;
+  private flashCopyFeedback(
+    button: HTMLButtonElement,
+    label: string,
+    copied: boolean
+  ) {
     button.textContent = copied ? 'Copied ✓' : 'Copy failed';
-    button.disabled = true;
-    setTimeout(() => {
+    clearTimeout(this.copyFeedbackTimer);
+    this.copyFeedbackTimer = setTimeout(() => {
       button.textContent = label;
-      button.disabled = false;
     }, 1500);
   }
 
+  // A stacked bar with every outcome named underneath, so small chances keep
+  // their label and the same layout works at any width.
   private renderWinPercentages(results: SimulationResults) {
-    const resultsTime = this.querySelector('.results-time')!;
-    resultsTime.textContent = `${methodSummary(results)} · ${results.timeTaken} ms`;
-    const oddsStrip = this.querySelector('#odds-strip')!;
-    const resultsBars = this.querySelector('#results-bars')!;
-    oddsStrip.innerHTML = '';
-    resultsBars.innerHTML = '';
+    const bar = this.querySelector('.odds-bar')!;
+    const list = this.querySelector('.odds-list')!;
+    bar.innerHTML = '';
+    list.innerHTML = '';
 
-    for (const [fleetKey, percentage] of this.orderedByFleet(
-      results.victoryProbability
-    )) {
-      if (percentage <= 0) continue;
-      oddsStrip.appendChild(this.createOddsSegment(fleetKey, percentage));
-      resultsBars.appendChild(this.createResultBar(fleetKey, percentage));
-    }
+    const outcomes = this.orderedByFleet(results.victoryProbability);
+    outcomes.push(['Draw', results.drawProbability]);
+    for (const [fleetKey, probability] of outcomes) {
+      if (probability <= 0) continue;
 
-    if (results.drawProbability > 0) {
-      oddsStrip.appendChild(
-        this.createOddsSegment('Draw', results.drawProbability, true)
-      );
-      resultsBars.appendChild(
-        this.createResultBar('Draw', results.drawProbability, true)
+      const segment = document.createElement('i');
+      segment.className = 'odds-segment';
+      segment.style.flexGrow = String(probability);
+
+      this.applyResultColor(segment, fleetKey);
+
+      bar.appendChild(segment);
+      list.appendChild(
+        this.createOddsItem(fleetKey, `${(probability * 100).toFixed(1)}%`)
       );
     }
   }
@@ -233,12 +269,11 @@ export class ResultsElement extends HTMLElement {
     rows.innerHTML = '';
 
     for (const fleet of state.fleets) {
-      const material = this.resultForFleet(results.materialLosses, fleet);
+      const material = results.materialLosses[fleet.id];
       if (!material) continue;
 
       const row = document.createElement('tr');
-      row.classList.add(...this.sideClasses(fleet.id));
-      this.applyFleetResultColor(row, fleet.id);
+      this.applyResultColor(row, fleet.id);
 
       const fleetCell = document.createElement('th');
       fleetCell.scope = 'row';
@@ -280,16 +315,12 @@ export class ResultsElement extends HTMLElement {
     }
 
     for (const fleet of state.fleets.slice(1)) {
-      const bombardment = this.resultForFleet(
-        results.populationBombardment.byAttacker,
-        fleet
-      );
+      const bombardment = results.populationBombardment.byAttacker[fleet.id];
       if (!bombardment) continue;
 
       const row = document.createElement('div');
       row.className = 'population-attacker-row';
-      row.classList.add(...this.sideClasses(fleet.id));
-      this.applyFleetResultColor(row, fleet.id);
+      this.applyResultColor(row, fleet.id);
 
       const label = document.createElement('div');
       label.className = 'population-attacker-label';
@@ -331,16 +362,12 @@ export class ResultsElement extends HTMLElement {
 
     for (const fleet of state.fleets) {
       if (isNpcComposition(fleet.shipTypes)) continue;
-      const reputation = this.resultForFleet(
-        results.reputationDraws.byFleet,
-        fleet
-      );
+      const reputation = results.reputationDraws.byFleet[fleet.id];
       if (!reputation) continue;
 
       const row = document.createElement('div');
       row.className = 'reputation-impact-row';
-      row.classList.add(...this.sideClasses(fleet.id));
-      this.applyFleetResultColor(row, fleet.id);
+      this.applyResultColor(row, fleet.id);
 
       const label = document.createElement('span');
       label.textContent = fleet.name;
@@ -381,13 +408,19 @@ export class ResultsElement extends HTMLElement {
     for (const [fleetKey, survivors] of this.orderedByFleet(
       results.expectedSurvivors
     )) {
-      const survivorEntries = Object.entries(
+      const survivorEntries = survivorsInFleetOrder(
+        state.fleets[this.fleetIndex(fleetKey)],
         survivors as Record<string, number>
-      ).filter(([, count]) => count > 0);
+      );
 
       if (survivorEntries.length > 0) {
         hasSurvivors = true;
-        grid.appendChild(this.createSurvivorCard(fleetKey, survivorEntries));
+        grid.appendChild(
+          this.createSurvivorCard(
+            fleetKey,
+            survivorEntries.map(([type, count]) => [type, count.toFixed(1)])
+          )
+        );
       }
     }
 
@@ -408,79 +441,6 @@ export class ResultsElement extends HTMLElement {
       .map(({ entry }) => entry);
   }
 
-  private createResultBar(
-    fleetKey: string,
-    percentage: number,
-    isDraw = false
-  ): HTMLElement {
-    const row = document.createElement('div');
-    row.className = isDraw ? 'result-bar-row draw' : 'result-bar-row';
-    row.classList.add(...this.sideClasses(fleetKey, isDraw));
-    this.applyFleetResultColor(row, fleetKey, isDraw);
-
-    const label = document.createElement('div');
-    label.className = 'result-bar-label';
-
-    const name = document.createElement('span');
-    name.textContent = this.fleetLabel(fleetKey, isDraw);
-
-    const value = document.createElement('strong');
-    value.textContent = `${(percentage * 100).toFixed(1)}%`;
-
-    label.appendChild(name);
-    label.appendChild(value);
-
-    const track = document.createElement('div');
-    track.className = 'result-bar-track';
-
-    const fill = document.createElement('div');
-    fill.className = 'result-bar-fill';
-    fill.style.width = `${percentage * 100}%`;
-
-    track.appendChild(fill);
-    row.appendChild(label);
-    row.appendChild(track);
-
-    return row;
-  }
-
-  private createOddsSegment(
-    fleetKey: string,
-    percentage: number,
-    isDraw = false
-  ): HTMLElement {
-    const segment = document.createElement('div');
-    segment.className = `odds-segment ${this.sideClass(fleetKey, isDraw)}`;
-    this.applyFleetResultColor(segment, fleetKey, isDraw);
-    if (percentage < ODDS_SLIVER_THRESHOLD) {
-      segment.classList.add('odds-segment--sliver');
-    } else if (percentage < ODDS_PERCENT_ONLY_THRESHOLD) {
-      segment.classList.add('odds-segment--percent-only');
-    }
-    segment.style.flexBasis = `${Math.max(
-      percentage * 100,
-      ODDS_MINIMUM_BASIS_PERCENT
-    )}%`;
-
-    const fleetLabel = this.fleetLabel(fleetKey, isDraw);
-    const percentText = `${Math.round(percentage * 100)}%`;
-    const fullLabel = `${fleetLabel}: ${(percentage * 100).toFixed(1)}%`;
-    segment.setAttribute('aria-label', fullLabel);
-    segment.title = fullLabel;
-
-    const value = document.createElement('strong');
-    value.textContent = percentText;
-    value.hidden = percentage < ODDS_SLIVER_THRESHOLD;
-
-    const label = document.createElement('span');
-    label.textContent = fleetLabel;
-    label.hidden = percentage < ODDS_PERCENT_ONLY_THRESHOLD;
-
-    segment.appendChild(value);
-    segment.appendChild(label);
-    return segment;
-  }
-
   private createCompositionRow(
     probability: number,
     survivors: Record<string, Record<string, number>>
@@ -491,15 +451,12 @@ export class ResultsElement extends HTMLElement {
       .map((fleet, index) => ({
         key: fleet.id,
         label: shortFleetNames[index],
-        text: formatCompactFleetComposition(
-          this.resultForFleet(survivors, fleet)
-        ),
+        text: formatCompactFleetComposition(survivors[fleet.id]),
       }))
       .filter((entry) => entry.text !== '—');
 
     if (survivingFleets.length === 1) {
-      row.classList.add(...this.sideClasses(survivingFleets[0].key));
-      this.applyFleetResultColor(row, survivingFleets[0].key);
+      this.applyResultColor(row, survivingFleets[0].key);
     } else if (survivingFleets.length === 0) {
       row.classList.add('draw-result');
     }
@@ -516,8 +473,7 @@ export class ResultsElement extends HTMLElement {
         }
         const label = document.createElement('span');
         label.className = 'composition-fleet-label';
-        label.classList.add(...this.sideClasses(entry.key));
-        this.applyFleetResultColor(label, entry.key);
+        this.applyResultColor(label, entry.key);
         label.title = entry.label;
 
         const suffixMatch = entry.label.match(/^(.*?)(\s+\d+)$/);
@@ -536,8 +492,7 @@ export class ResultsElement extends HTMLElement {
         factionCell.appendChild(label);
         const ships = document.createElement('span');
         ships.className = 'composition-ship-label';
-        ships.classList.add(...this.sideClasses(entry.key));
-        this.applyFleetResultColor(ships, entry.key);
+        this.applyResultColor(ships, entry.key);
         ships.textContent = entry.text;
         shipsCell.appendChild(ships);
       });
@@ -557,7 +512,6 @@ export class ResultsElement extends HTMLElement {
 
   private createOtherCompositionRow(probability: number): HTMLElement {
     const row = document.createElement('tr');
-    row.className = 'composition-other';
 
     const outcomesCell = document.createElement('td');
     outcomesCell.colSpan = 2;
@@ -574,12 +528,11 @@ export class ResultsElement extends HTMLElement {
 
   private createSurvivorCard(
     fleetKey: string,
-    survivors: [string, number][]
+    survivors: [string, string][]
   ): HTMLElement {
     const card = document.createElement('div');
     card.className = 'survivor-fleet-card ui-panel';
-    card.classList.add(...this.sideClasses(fleetKey));
-    this.applyFleetResultColor(card, fleetKey);
+    this.applyResultColor(card, fleetKey);
 
     const nameDiv = document.createElement('div');
     nameDiv.className = 'survivor-fleet-name';
@@ -598,8 +551,7 @@ export class ResultsElement extends HTMLElement {
       typeCell.textContent = type;
 
       const countCell = document.createElement('td');
-      const countStr = count % 1 === 0 ? count.toString() : count.toFixed(1);
-      countCell.textContent = countStr;
+      countCell.textContent = count;
 
       row.appendChild(typeCell);
       row.appendChild(countCell);
@@ -621,61 +573,28 @@ export class ResultsElement extends HTMLElement {
     return Number.isInteger(value) ? value.toString() : value.toFixed(1);
   }
 
-  private sideClass(fleetKey: string, isDraw = false): string {
-    return this.sideClasses(fleetKey, isDraw).join(' ');
-  }
-
-  private sideClasses(fleetKey: string, isDraw = false): string[] {
-    const fleetIndex = this.fleetIndex(fleetKey);
-    return resultClassesForFleet(
-      fleetIndex === Number.MAX_SAFE_INTEGER ? null : fleetIndex,
-      isDraw || fleetKey === 'Draw'
-    );
-  }
-
-  private applyFleetResultColor(
-    element: HTMLElement,
-    fleetKey: string,
-    isDraw = false
-  ) {
-    if (isDraw || fleetKey === 'Draw') {
-      element.style.removeProperty('--fleet-result-source');
-      element.style.removeProperty('--fleet-result-soft-source');
+  private applyResultColor(element: HTMLElement, fleetKey: string) {
+    if (fleetKey === 'Draw') {
+      element.classList.add('draw-result');
       return;
     }
-
     const fleetIndex = this.fleetIndex(fleetKey);
     if (fleetIndex === Number.MAX_SAFE_INTEGER) return;
-    const color = fleetColor(state.fleets[fleetIndex].colorId, fleetIndex);
-    element.style.setProperty('--fleet-result-source', color.color);
-    element.style.setProperty('--fleet-result-soft-source', color.soft);
+    element.classList.add('fleet-result');
+    element.style.setProperty('--fleet-result', fleetColor(fleetIndex).color);
   }
 
   private fleetIndex(fleetKey: string): number {
-    const byId = state.fleets.findIndex((fleet) => fleet.id === fleetKey);
-    if (byId !== -1) return byId;
-
-    // Accept legacy/name-keyed fixtures at the presentation boundary. New
-    // application results always use IDs, so duplicate labels remain safe.
-    const byLegacyName = state.fleets.findIndex(
-      (fleet) => fleet.name === fleetKey
-    );
-    return byLegacyName === -1 ? Number.MAX_SAFE_INTEGER : byLegacyName;
+    const index = state.fleets.findIndex((fleet) => fleet.id === fleetKey);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
   }
 
-  private fleetLabel(fleetKey: string, isDraw = false): string {
-    if (isDraw || fleetKey === 'Draw') return 'Draw';
+  private fleetLabel(fleetKey: string): string {
+    if (fleetKey === 'Draw') return 'Draw';
     const index = this.fleetIndex(fleetKey);
     return index === Number.MAX_SAFE_INTEGER
       ? fleetKey
       : state.fleets[index].name;
-  }
-
-  private resultForFleet<T>(
-    byFleet: Record<string, T>,
-    fleet: (typeof state.fleets)[number]
-  ): T | undefined {
-    return byFleet[fleet.id] ?? byFleet[fleet.name];
   }
 }
 
