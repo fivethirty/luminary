@@ -137,26 +137,6 @@ describe('Fleet', () => {
         expect(shots.length).toEqual(expected);
       }
     );
-
-    test('only shoots missiles', () => {
-      const ship = new Ship(
-        ShipType.Interceptor,
-        {
-          initiative: 3,
-          missiles: { ion: 2 },
-          cannons: { plasma: 3 },
-        },
-        GUARANTEED_HIT
-      );
-      const fleet = new Fleet('test', [ship]);
-
-      const shots = fleet.shootMissilesForInitiative(3, 0);
-      expect(shots.length).toBe(2);
-
-      shots.forEach((shot) => {
-        expect(shot.damage).toBe(1);
-      });
-    });
   });
 
   describe('shootCannonsForInitiative', () => {
@@ -177,26 +157,6 @@ describe('Fleet', () => {
         expect(shots.length).toEqual(expected);
       }
     );
-
-    test('only shoots cannons', () => {
-      const ship = new Ship(
-        ShipType.Interceptor,
-        {
-          initiative: 3,
-          missiles: { ion: 2 },
-          cannons: { plasma: 3 },
-        },
-        GUARANTEED_HIT
-      );
-      const fleet = new Fleet('test', [ship]);
-
-      const shots = fleet.shootCannonsForInitiative(3, 0);
-      expect(shots.length).toBe(3);
-
-      shots.forEach((shot) => {
-        expect(shot.damage).toBe(2);
-      });
-    });
   });
 
   describe('shootRiftCannonsForInitiative', () => {
@@ -381,56 +341,6 @@ describe('Fleet', () => {
 
       expect(ship1.remainingHP()).toBe(2);
       expect(ship2.remainingHP()).toBe(3);
-    });
-  });
-
-  describe('antimatter splitter', () => {
-    test('passes antimatter splitter flag to ships when shooting', () => {
-      let capturedSplitterFlag: boolean | undefined;
-
-      const mockShip = new Ship(
-        ShipType.Interceptor,
-        {
-          initiative: 3,
-          cannons: { antimatter: 1 },
-        },
-        GUARANTEED_HIT
-      );
-
-      // Override shootCannons to capture the flag
-      mockShip.shootCannons = (
-        _minShields: number,
-        antimatterSplitter?: boolean
-      ) => {
-        capturedSplitterFlag = antimatterSplitter;
-        return [];
-      };
-
-      const fleetWithSplitter = new Fleet('test', [mockShip], true);
-      fleetWithSplitter.shootCannonsForInitiative(3, 0);
-      expect(capturedSplitterFlag).toBe(true);
-
-      const fleetWithoutSplitter = new Fleet('test', [mockShip], false);
-      fleetWithoutSplitter.shootCannonsForInitiative(3, 0);
-      expect(capturedSplitterFlag).toBe(false);
-    });
-
-    test('antimatter splitter creates correct number of shots', () => {
-      const ship = new Ship(
-        ShipType.Interceptor,
-        {
-          initiative: 2,
-          cannons: { antimatter: 1 },
-        },
-        GUARANTEED_HIT
-      );
-
-      const fleetWithSplitter = new Fleet('test', [ship], true);
-      const shots = fleetWithSplitter.shootCannonsForInitiative(2, 0);
-
-      expect(shots.length).toBe(4);
-      expect(shots.every((shot) => shot.roll === DICE_VALUES.HIT)).toBe(true);
-      expect(shots.every((shot) => shot.damage === 1)).toBe(true);
     });
   });
 

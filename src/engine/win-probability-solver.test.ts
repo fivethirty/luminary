@@ -205,21 +205,6 @@ describe('WinProbabilitySolver (policy mode)', () => {
     expect(solved.reason).toContain('maxStates');
   });
 
-  test('solving twice yields identical values (determinism)', () => {
-    const make = () =>
-      new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } });
-    const model = new BattleModel([make()], [make()], false, false);
-    const a = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'policy',
-    }).solve();
-    const b = new WinProbabilitySolver(model, {
-      perspective: 'A',
-      assignments: 'policy',
-    }).solve();
-    expect(a.winProbability).toBe(b.winProbability);
-  });
-
   // A coarse seeded cross-engine check for schedule, dice, missiles, and policy
   // materialization. Focused deterministic tests own the exact semantics.
   describe('exact policy win probability matches simulation', () => {

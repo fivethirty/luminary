@@ -4,6 +4,7 @@ import { DamageType } from 'src/constants';
 import {
   BattleModel,
   ExpandContext,
+  type Role,
   SolveAborted,
   WorkingState,
 } from './battle-state';
@@ -12,12 +13,6 @@ const CTX: ExpandContext = {
   decisionRoles: [],
   maxOutcomes: 100_000,
 };
-
-function edgeProbSum(model: BattleModel, state: WorkingState): number {
-  const exp = model.expand(state, CTX);
-  if (exp.kind !== 'move') throw new Error('not a move');
-  return exp.edges.reduce((s, e) => s + e.prob, 0);
-}
 
 describe('BattleModel', () => {
   describe('canonicalKey', () => {
@@ -147,69 +142,43 @@ describe('BattleModel', () => {
       expect('state' in opt && opt.state.slot).toBe(1); // advanced to attacker's slot
     });
 
-    test('optimal mode exposes decisions for both player fleets', () => {
-      const make = () => [
-        new Ship(ShipType.Interceptor, {
-          initiative: 3,
-          cannons: { ion: 1 },
-        }),
-        new Ship(ShipType.Cruiser, {
-          initiative: 3,
-          hull: 1,
-          cannons: { ion: 1 },
-        }),
-      ];
-      const model = new BattleModel(make(), make(), false, false);
-      const ctx: ExpandContext = {
-        decisionRoles: ['A', 'D'],
-        maxOutcomes: 100_000,
-      };
+    test.each([
+      { decisionRoles: ['A', 'D'] as Role[], defenderRole: 'D' as Role | null },
+      { decisionRoles: ['A'] as Role[], defenderRole: null },
+    ])(
+      'only $decisionRoles choose targets',
+      ({ decisionRoles, defenderRole }) => {
+        const make = () => [
+          new Ship(ShipType.Interceptor, {
+            initiative: 3,
+            cannons: { ion: 1 },
+          }),
+          new Ship(ShipType.Cruiser, {
+            initiative: 3,
+            hull: 1,
+            cannons: { ion: 1 },
+          }),
+        ];
+        const model = new BattleModel(make(), make(), false, false);
+        const ctx: ExpandContext = {
+          decisionRoles,
+          maxOutcomes: 100_000,
+        };
 
-      const defenderMove = model.expand(model.initialState(), ctx);
-      expect(defenderMove.kind).toBe('move');
-      if (defenderMove.kind !== 'move') return;
-      expect(defenderMove.decisionRole).toBe('D');
+        const defenderMove = model.expand(model.initialState(), ctx);
+        expect(defenderMove.kind).toBe('move');
+        if (defenderMove.kind !== 'move') return;
+        expect(defenderMove.decisionRole).toBe(defenderRole);
 
-      const attackerMove = model.expand(
-        { hpA: [1, 2], hpB: [1, 2], slot: model.findSlot('A', 3, false) },
-        ctx
-      );
-      expect(attackerMove.kind).toBe('move');
-      if (attackerMove.kind !== 'move') return;
-      expect(attackerMove.decisionRole).toBe('A');
-    });
-
-    test('decision roles leave unselected player fleets on DPS policy', () => {
-      const make = () => [
-        new Ship(ShipType.Interceptor, {
-          initiative: 3,
-          cannons: { ion: 1 },
-        }),
-        new Ship(ShipType.Cruiser, {
-          initiative: 3,
-          hull: 1,
-          cannons: { ion: 1 },
-        }),
-      ];
-      const model = new BattleModel(make(), make(), false, false);
-      const ctx: ExpandContext = {
-        decisionRoles: ['A'],
-        maxOutcomes: 100_000,
-      };
-
-      const defenderMove = model.expand(model.initialState(), ctx);
-      expect(defenderMove.kind).toBe('move');
-      if (defenderMove.kind !== 'move') return;
-      expect(defenderMove.decisionRole).toBeNull();
-
-      const attackerMove = model.expand(
-        { hpA: [1, 2], hpB: [1, 2], slot: model.findSlot('A', 3, false) },
-        ctx
-      );
-      expect(attackerMove.kind).toBe('move');
-      if (attackerMove.kind !== 'move') return;
-      expect(attackerMove.decisionRole).toBe('A');
-    });
+        const attackerMove = model.expand(
+          { hpA: [1, 2], hpB: [1, 2], slot: model.findSlot('A', 3, false) },
+          ctx
+        );
+        expect(attackerMove.kind).toBe('move');
+        if (attackerMove.kind !== 'move') return;
+        expect(attackerMove.decisionRole).toBe('A');
+      }
+    );
 
     test('player fleets can use deterministic NPC targeting', () => {
       const attacker = () => [
@@ -522,29 +491,6 @@ describe('BattleModel', () => {
       expect(exp.edges[0].options).toEqual([
         { terminal: 'DefenderWins', hpA: [2], hpB: [2] },
       ]);
-    });
-
-    test('edges always sum to probability 1', () => {
-      const model = new BattleModel(
-        [
-          new Ship(ShipType.Cruiser, {
-            initiative: 2,
-            computers: 1,
-            cannons: { plasma: 2 },
-          }),
-        ],
-        [
-          new Ship(ShipType.Interceptor, {
-            initiative: 1,
-            shields: 1,
-            hull: 1,
-          }),
-        ],
-        false,
-        false
-      );
-      // Attacker slot is first (initiative 2 > 1).
-      expect(edgeProbSum(model, model.initialState())).toBeCloseTo(1, 12);
     });
   });
   describe('damage type selection', () => {

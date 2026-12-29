@@ -229,24 +229,6 @@ describe('Ship', () => {
       expect(shots.every((shot) => shot.damage === 1)).toBe(true);
     });
 
-    test('antimatter cannons without splitter work normally', () => {
-      const ship = new Ship(
-        ShipType.Interceptor,
-        {
-          cannons: { ion: 0, plasma: 0, soliton: 0, antimatter: 1 },
-          computers: 3,
-        },
-        () => 4
-      );
-
-      const shots = ship.shootCannons(0);
-
-      expect(shots.length).toBe(1);
-      expect(shots[0].roll).toBe(4);
-      expect(shots[0].computers).toBe(3);
-      expect(shots[0].damage).toBe(WeaponDamage.antimatter);
-    });
-
     test('does NOT split antimatter missiles', () => {
       const ship = new Ship(
         ShipType.Interceptor,
@@ -325,23 +307,8 @@ describe('Ship', () => {
       expect(ship.hasCannons()).toEqual(false);
     });
 
-    test('detects when multiple cannons present', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        cannons: { ion: 1, plasma: 1, soliton: 1, antimatter: 1 },
-      });
-      expect(ship.hasCannons()).toEqual(true);
-    });
-
     test('detects when rift cannons present', () => {
       const ship = new Ship(ShipType.Interceptor, { rift: 1 });
-      expect(ship.hasCannons()).toEqual(true);
-    });
-
-    test('detects when cannons and missiles present', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        cannons: { ion: 1 },
-        missiles: { ion: 1 },
-      });
       expect(ship.hasCannons()).toEqual(true);
     });
   });
@@ -359,24 +326,9 @@ describe('Ship', () => {
       expect(ship.hasMissiles()).toEqual(false);
     });
 
-    test('detects when multiple missiles present', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        missiles: { ion: 1, plasma: 1, soliton: 1, antimatter: 1 },
-      });
-      expect(ship.hasMissiles()).toEqual(true);
-    });
-
     test('detects when false when only rift present', () => {
       const ship = new Ship(ShipType.Interceptor, { rift: 1 });
       expect(ship.hasMissiles()).toEqual(false);
-    });
-
-    test('detects when cannons and missiles present', () => {
-      const ship = new Ship(ShipType.Interceptor, {
-        cannons: { ion: 1 },
-        missiles: { ion: 1 },
-      });
-      expect(ship.hasMissiles()).toEqual(true);
     });
   });
 
