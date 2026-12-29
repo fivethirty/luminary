@@ -1,19 +1,12 @@
 import { Fleet } from '@calc/fleet';
 import { Ship, type ShipConfig, type ShipType } from '@calc/ship';
-import type { FleetState, PlannerType } from '@ui/state';
+import type { FleetState } from '@ui/state';
 import { cloneShipConfig } from '@game/ship-config';
 import { DamageType } from 'src/constants';
-
-const PLANNER_TYPE_TO_DAMAGE_TYPE: Record<PlannerType, DamageType> = {
-  npc: DamageType.NPC,
-  dps: DamageType.DPS,
-  optimal: DamageType.OPTIMAL,
-};
 
 export interface CombatFleetInput {
   id: string;
   antimatterSplitter: boolean;
-  plannerType: PlannerType;
   shipTypes: Array<{
     type: ShipType;
     quantity: number;
@@ -29,7 +22,6 @@ export function snapshotCombatFleets(
     .map((fleet) => ({
       id: fleet.id,
       antimatterSplitter: fleet.antimatterSplitter,
-      plannerType: fleet.plannerType,
       shipTypes: fleet.shipTypes
         .filter((shipType) => shipType.quantity > 0)
         .map((shipType) => ({
@@ -55,7 +47,7 @@ export function buildEngineFleets(
           )
         ),
         fleet.antimatterSplitter,
-        PLANNER_TYPE_TO_DAMAGE_TYPE[fleet.plannerType]
+        DamageType.OPTIMAL
       )
   );
 }

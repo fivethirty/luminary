@@ -5,45 +5,38 @@ import { Ship, ShipType } from '@calc/ship';
 import { DamageType } from 'src/constants';
 import { methodNote } from './method-note';
 
-const note = (
-  result: Partial<CombatRunResult>,
-  ...targeting: DamageType[]
-): string =>
+const note = (result: Partial<CombatRunResult>, ...ships: ShipType[]): string =>
   methodNote(
     { iterations: 5_000, timeTaken: 1_400, ...result } as CombatRunResult,
-    targeting.map(
+    ships.map(
       (type, index) =>
-        new Fleet(`${index}`, [new Ship(ShipType.Cruiser)], false, type)
+        new Fleet(`${index}`, [new Ship(type)], false, DamageType.OPTIMAL)
     )
   );
-const { OPTIMAL, DPS, NPC } = DamageType;
+const { Ancient, Cruiser } = ShipType;
 
-test('names every targeting that was used', () => {
+test('names the targeting that was used', () => {
   const exact = { tier: 'exact-optimal' } as const;
-  expect(note(exact, OPTIMAL, OPTIMAL)).toBe(
-    'Exact odds, using Optimal targeting.'
+  expect(note(exact, Cruiser, Cruiser)).toBe(
+    'Exact odds, using optimal targeting.'
   );
-  expect(note(exact, NPC, OPTIMAL)).toBe(
-    'Exact odds, using Optimal and NPC targeting.'
+  expect(note(exact, Ancient, Cruiser)).toBe(
+    'Exact odds, using optimal and NPC targeting.'
   );
 });
 
-test('says when Optimal was given up, but only if a fleet asked for it', () => {
-  const dps = { tier: 'exact-dps' } as const;
-  expect(note(dps, OPTIMAL, DPS)).toBe(
-    'Exact odds, using Max DPS removal targeting. Too complex for Optimal.'
-  );
-  expect(note(dps, DPS, DPS)).toBe(
-    'Exact odds, using Max DPS removal targeting.'
+test('says when a battle was too complex for optimal', () => {
+  expect(note({ tier: 'exact-dps' }, Cruiser, Cruiser)).toBe(
+    'Exact odds, using max DPS removal targeting. Too complex for optimal.'
   );
 });
 
 test('says how many battles an estimate comes from', () => {
   const simulated = { tier: 'monte-carlo-dps' } as const;
-  expect(note(simulated, OPTIMAL, OPTIMAL)).toBe(
-    'Estimated from 5,000 simulated battles in 1.4 seconds, using Max DPS removal targeting. Too complex to solve exactly.'
+  expect(note(simulated, Cruiser, Cruiser)).toBe(
+    'Estimated from 5,000 simulated battles in 1.4 seconds, using max DPS removal targeting. Too complex to solve exactly.'
   );
-  expect(note({ ...simulated, iterations: 1 }, DPS, DPS)).toContain(
+  expect(note({ ...simulated, iterations: 1 }, Cruiser, Cruiser)).toContain(
     '1 simulated battle in'
   );
 });

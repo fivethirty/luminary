@@ -60,10 +60,6 @@
   cursor: pointer;
 }
 
-.damage-allocation-option {
-  gap: var(--space-md);
-}
-
 @media (max-width: 40rem) {
   .fleet-ships > * {
     flex-basis: 100%;
@@ -71,19 +67,5 @@
 
   .remove-btn {
     flex: 0 0 auto;
-  }
-
-  /* One row, unless the choice is too long to fit. */
-  .fleet-tech {
-    flex-wrap: wrap;
-    column-gap: var(--space-xs);
-  }
-
-  .damage-allocation-option {
-    margin-left: auto;
-  }
-
-  .damage-allocation-option > span {
-    display: none;
   }
 }

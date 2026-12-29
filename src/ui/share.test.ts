@@ -29,7 +29,6 @@ function fleet(overrides: Partial<FleetState> = {}): FleetState {
     name: 'Defender',
     shipTypes: [],
     antimatterSplitter: false,
-    plannerType: 'optimal',
     ...overrides,
   };
 }
@@ -59,7 +58,6 @@ function battle(): FleetState[] {
       id: 'fleet-1',
       name: 'Attacker',
       antimatterSplitter: true,
-      plannerType: 'dps',
       shipTypes: [
         {
           id: 'ship-2',
@@ -84,7 +82,7 @@ function open(hash: string): FleetState[] {
 describe('encodeBattleHash', () => {
   test('produces a short URL-safe hash', () => {
     const hash = encodeBattleHash(battle());
-    expect(hash).toMatch(/^#5[\w-]+$/);
+    expect(hash).toMatch(/^#6[\w-]+$/);
     expect(hash.length).toBeLessThan(20);
   });
 
@@ -126,14 +124,6 @@ describe('encodeBattleHash', () => {
     const decoded = open(encodeBattleHash(fleets));
     const [guardian] = decoded[0].shipTypes;
     expect(matchShipPreset(guardian.type, guardian.config)).toBe('guardian-wa');
-  });
-
-  test('round-trips NPC targeting for player fleets', () => {
-    const fleets = battle();
-    fleets[1].plannerType = 'npc';
-
-    const hash = encodeBattleHash(fleets);
-    expect(open(hash)[1].plannerType).toBe('npc');
   });
 
   test('returns an empty string when there is nothing to share', () => {
@@ -285,7 +275,6 @@ describe('parseBattleHash', () => {
       battle()[1].shipTypes[0].config
     );
     expect(decoded[1].antimatterSplitter).toBe(true);
-    expect(decoded[1].plannerType).toBe('dps');
     expect(decoded.map((f) => f.id)).toEqual(['fleet-0', 'fleet-1']);
     expect(decoded.every((f) => f.name === '')).toBe(true);
   });
@@ -312,14 +301,14 @@ describe('parseBattleHash', () => {
   test('rejects links from other versions', () => {
     const hash = encodeBattleHash(battle());
     expect(parseBattleHash(hash)).not.toBeNull();
-    expect(parseBattleHash(hash.replace('#5', '#4'))).toBeNull();
+    expect(parseBattleHash(hash.replace('#6', '#5'))).toBeNull();
     expect(parseBattleHash(hash.slice(1))).toBeNull();
   });
 
   test('rejects a missing or damaged code', () => {
     const hash = encodeBattleHash(battle());
     expect(parseBattleHash('#')).toBeNull();
-    expect(parseBattleHash('#5')).toBeNull();
+    expect(parseBattleHash('#6')).toBeNull();
     expect(parseBattleHash(hash.slice(0, -1))).toBeNull();
     expect(parseBattleHash(`${hash}AA`)).toBeNull();
   });
