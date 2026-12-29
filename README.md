@@ -6,23 +6,17 @@ Luminary is a battle calculator for [Eclipse: Second Dawn for the
 Galaxy](https://boardgamegeek.com/boardgame/246900/eclipse-second-dawn-for-the-galaxy).
 It lives at [luminary.baysoft.dev](https://luminary.baysoft.dev).
 
-## Dependencies
+## Development
 
-Luminary uses Bun 1.5.0 as its runtime and package manager. Install it directly or with the
-provided [mise](https://mise.jdx.dev/) file (recommended). `bun.lock` is the sole dependency
-lockfile.
-
-To start the dev server:
+Install [Bun](https://bun.sh) 1.5.0, or run `mise install` if you use
+[mise](https://mise.jdx.dev/). Then start the dev server:
 
 ```bash
-mise install
-mise exec -- bun install --frozen-lockfile
-mise exec -- bun run dev
+bun install
+bun run dev
 ```
 
-If the pinned Bun version is already on your `PATH`, the `mise exec --` prefix is optional.
-
-The app will be available at http://localhost:3000
+The app will be available at http://localhost:3000.
 
 ## Bugs
 
