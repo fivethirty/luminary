@@ -4,7 +4,10 @@ import type { ShipTypeElement } from './index';
 import type { SelectorElement } from '../selector';
 import { state, resetFleets } from '@ui/state';
 import { ShipType } from '@calc/ship';
-import { getStartingShipConfig, SHIP_QUANTITY_LIMITS } from '@ui/ship-presets';
+import {
+  getStartingShipConfig,
+  SHIP_QUANTITY_LIMITS,
+} from '@game/ship-presets';
 
 describe('ShipType', () => {
   beforeEach(() => {

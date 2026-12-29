@@ -1,7 +1,7 @@
 import { Fleet } from '@calc/fleet';
 import { Ship, type ShipConfig, type ShipType } from '@calc/ship';
 import type { FleetState, PlannerType } from '@ui/state';
-import { cloneShipConfig } from '@ui/ship-config';
+import { cloneShipConfig } from '@game/ship-config';
 import { DamageType } from 'src/constants';
 
 const PLANNER_TYPE_TO_DAMAGE_TYPE: Record<PlannerType, DamageType> = {

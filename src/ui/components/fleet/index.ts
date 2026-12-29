@@ -14,13 +14,8 @@ import {
   toggleAntimatterSplitter,
   setFleetPlannerType,
 } from '@ui/state';
-import {
-  ANCIENTS,
-  FACTIONS,
-  fleetColor,
-  fleetRoleName,
-  type FactionId,
-} from '@ui/fleet-metadata';
+import { ANCIENTS, FACTIONS, type FactionId } from '@game/factions';
+import { fleetColor, fleetRoleName } from '@ui/fleet-metadata';
 
 export class FleetElement extends HTMLElement {
   fleet!: FleetState;

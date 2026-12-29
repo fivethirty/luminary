@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { ShipType } from '@calc/ship';
-import type { FleetState, SurvivorDistributionEntry } from '@ui/state';
+import type { FactionId } from '@game/factions';
 import {
   calculateMaterialLosses,
   calculateReputationDrawDistributions,
   FACTION_SHIP_RESOURCE_COST_OVERRIDES,
   SHIP_REPUTATION_VALUES,
   type ReputationSurvivorDistributionEntry,
+  type SurvivorDistributionEntry,
 } from './battle-impact';
 
 describe('material losses', () => {
@@ -407,20 +408,12 @@ describe('reputation tile draws', () => {
 function fleet(
   id: string,
   ships: [ShipType, number][],
-  factionId: FleetState['factionId'] = ''
-): FleetState {
+  factionId: FactionId = ''
+): Parameters<typeof calculateMaterialLosses>[0][number] {
   return {
     id,
-    name: id,
     factionId,
-    antimatterSplitter: false,
-    plannerType: 'optimal',
-    shipTypes: ships.map(([type, quantity], index) => ({
-      id: `${id}-ship-${index}`,
-      type,
-      quantity,
-      config: {},
-    })),
+    shipTypes: ships.map(([type, quantity]) => ({ type, quantity })),
   };
 }
 

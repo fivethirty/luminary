@@ -4,12 +4,12 @@ import {
   type ShipConfig,
   type ShipType as ShipTypeValue,
 } from '@calc/ship';
-import type { FactionId } from '@ui/fleet-metadata';
+import type { FactionId } from '@game/factions';
 import {
   getStartingShipConfig,
   presetKeysForType,
   SHIP_QUANTITY_LIMITS,
-} from '@ui/ship-presets';
+} from '@game/ship-presets';
 
 interface FleetShip {
   type: ShipTypeValue;

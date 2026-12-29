@@ -18,9 +18,9 @@ import {
   setBlueprintMuonSource,
   toggleAntimatterSplitter,
 } from './state';
-import { calculateBlueprint, createStartingBlueprint } from './ship-parts';
+import { calculateBlueprint, createStartingBlueprint } from '@game/ship-parts';
 import { encodeBattleHash, parseBattleHash } from './share';
-import { SHIP_QUANTITY_LIMITS } from './ship-presets';
+import { SHIP_QUANTITY_LIMITS } from '@game/ship-presets';
 import {
   addShipType,
   battleLink,
