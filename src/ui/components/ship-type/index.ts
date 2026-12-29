@@ -63,7 +63,6 @@ export class ShipTypeElement extends HTMLElement {
     const preset = matchShipPreset(this.shipType.type, this.shipType.config);
     const image = this.querySelector('.ship-tile-image') as HTMLImageElement;
     image.src = SHIP_TILE_IMAGES[preset] ?? '';
-    image.alt = `${SHIP_NAMES[preset]} ship tile`;
     image.width = 256;
     image.height = 256;
     image.decoding = 'sync';

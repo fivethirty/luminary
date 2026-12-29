@@ -338,6 +338,7 @@ test(
     await open();
     await choose(`${fleet(1)} .faction-select`, 'terran');
     const interceptor = ship(1, 1);
+    await waitFor(find(`${interceptor} .blueprint-canvas:not(.loading)`));
     const stat = (name: string) =>
       text(`${interceptor} [data-blueprint-stat="${name}"]`);
     const before = [await stat('energy'), await stat('initiative')];
