@@ -1,5 +1,5 @@
 import { Ship, ShipType } from './ship';
-import { AbstractDamagePlanner, Plan } from './abstract-damage-planner';
+import { AbstractDamagePlanner, DamageScorer } from './abstract-damage-planner';
 
 const DAMAGE_PRIORTY: Record<ShipType, number> = {
   Dreadnought: 0,
@@ -26,33 +26,18 @@ for (let i = 0; i < damageKeys.length; i++) {
 const KILL_WEIGHT = 1 << 20;
 
 export class NpcDamagePlanner extends AbstractDamagePlanner {
-  evaluate(
-    ships: Ship[],
-    remainingHp: number[],
-    damageAssignments: number[]
-  ): Plan {
-    let allDestroyed = true;
-    let score = 0;
-    for (let i = 0; i < ships.length; i++) {
-      const ship = ships[i];
-      const remainingShipHp = remainingHp[i];
-      const priorityWeight = DAMAGE_PRIORITY_WEIGHT[ship.type];
-      const damage = damageAssignments[i];
-      if (damage === 0) {
-        allDestroyed = false;
-        continue;
-      }
-      if (remainingShipHp > damage) {
-        allDestroyed = false;
-        score +=
-          priorityWeight * damage +
-          (1 / (remainingShipHp - damage) - 1 / remainingShipHp) /
-            (ships.length + 1);
-      } else {
-        score += priorityWeight * KILL_WEIGHT;
-      }
-    }
-    return { score, allDestroyed, damageAssignments };
+  readonly overkillPenalty = 0;
+
+  damageScorer(sortedShips: Ship[]): DamageScorer {
+    return (shipIndex, hp, damage) => {
+      const weight = DAMAGE_PRIORITY_WEIGHT[sortedShips[shipIndex].type];
+      if (damage >= hp) return weight * KILL_WEIGHT;
+      // The fraction only breaks ties, toward ships closer to being destroyed.
+      return (
+        weight * damage +
+        (1 / (hp - damage) - 1 / hp) / (sortedShips.length + 1)
+      );
+    };
   }
 
   optimallySortShips(ships: Ship[]): Ship[] {

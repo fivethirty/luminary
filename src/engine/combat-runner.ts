@@ -103,7 +103,8 @@ export type CombatRunResult = CombatOutcomeSummary & {
 type CombatRunnerOptions = {
   // One wall-clock budget covers the exact tiers and the sampled fallback.
   maxMillis?: number;
-  monteCarloReserveMillis?: number;
+  // The exact tiers' share of it.
+  exactMillis?: number;
   monteCarloIterations?: number;
   exactCaps?: SolverCaps;
 };
@@ -129,8 +130,9 @@ export type CombatRunnerDependencies = {
   probe: () => number;
 };
 
-const DEFAULT_MAX_MILLIS = 950;
-const DEFAULT_MONTE_CARLO_RESERVE_MILLIS = 350;
+// Only a cutoff: sampling normally reaches its full iteration count first.
+const DEFAULT_MAX_MILLIS = 5_000;
+const DEFAULT_EXACT_MILLIS = 600;
 const DEFAULT_MONTE_CARLO_ITERATIONS = 5_000;
 
 // Reference machine (Apple M3 Max, bun 1.2.19, warm process): optimal solves
@@ -314,8 +316,7 @@ export class CombatRunner {
   ) {
     this.options = {
       maxMillis: options.maxMillis ?? DEFAULT_MAX_MILLIS,
-      monteCarloReserveMillis:
-        options.monteCarloReserveMillis ?? DEFAULT_MONTE_CARLO_RESERVE_MILLIS,
+      exactMillis: options.exactMillis ?? DEFAULT_EXACT_MILLIS,
       monteCarloIterations:
         options.monteCarloIterations ?? DEFAULT_MONTE_CARLO_ITERATIONS,
       exactCaps: options.exactCaps ?? EXACT_INTERACTIVE_CAPS,
@@ -336,11 +337,7 @@ export class CombatRunner {
     const startedAt = this.deps.now();
     const deadline = startedAt + this.options.maxMillis;
     const exactDeadline =
-      deadline -
-      Math.min(
-        this.options.monteCarloReserveMillis,
-        Math.max(0, this.options.maxMillis)
-      );
+      startedAt + Math.min(this.options.exactMillis, this.options.maxMillis);
     const preflight = this.deps.preflight(fleets);
     const attempts: CombatAttempt[] = [];
     const fallbacks: CombatFallback[] = [];
