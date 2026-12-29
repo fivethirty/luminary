@@ -7,7 +7,6 @@ const WEAPON_TYPES: readonly WeaponType[] = [
   'antimatter',
 ];
 
-/** Returns a combat config with every optional value materialized. */
 export function normalizeShipConfig(
   config: Partial<ShipConfig>
 ): Required<ShipConfig> {

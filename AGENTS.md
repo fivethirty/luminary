@@ -12,18 +12,23 @@
 
 - `Battle` is authoritative for combat. Mirror semantic changes in the exact model
   (`battle-state.ts`) and add a focused contract test.
-- Preserve share-link and stored-setup compatibility from version 3 onward. Versions 1 and 2 are
-  rejected on purpose: they carried free-form stats that would now load with wrong odds.
-- Version 4 links are bit-packed in `share-code.ts`. Its tables are append-only, and new parts,
-  factions, and presets must be added there. Changing a field or a ship's starting parts needs a
-  new version.
+- Share links are short-lived: only the current version opens. Bump `SHARE_VERSION` for any change
+  that would make an existing code decode differently, so old links are rejected, not misread. That
+  includes fields, bit widths, reordered tables, and a ship's starting parts.
+- New parts, factions, and presets must be appended to the tables in `share-code.ts`.
 - A player ship's combat `config` is derived from its blueprint. Do not add direct stat editing.
 - Fleet order is meaningful: index 0 is the defender, and engagements resolve from the bottom of
   the list upward, with the upper fleet defending.
 - Key combat results by `FleetState.id` (the engine's `Fleet.name`), never by display name, which
   can repeat.
-- Reuse the tokens and primitives in `src/ui/styles/`. NPC preset pickers are commands that add,
-  increment, or swap ships; do not turn them into ordinary value selects.
+- Reuse the tokens and primitives in `src/ui/styles/`: `ui-button`, `ui-icon-button`, `ui-select`,
+  `ui-input`, `ui-panel`, and `ui-add-slot`. Components place these but do not restyle them.
+- A card's `ui-card__header` names it; its settings go in a `ui-card__footer`, hidden when empty.
+- Pad the sides of a card's contents with `--card-inset`, the inset its header and footer use.
+- A fleet lists every ship it can field, in roster order; a quantity of 0 sits out the battle and is
+  left out of share links. Do not add ship menus or remove buttons.
+- On the home page the URL hash is the battle: every setup change updates it, and no hash means an
+  empty battle.
 
 ## Intentional Engine Behavior
 

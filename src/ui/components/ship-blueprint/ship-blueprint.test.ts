@@ -6,6 +6,7 @@ import {
   resetFleets,
   setFleetFaction,
   state,
+  updateShipType,
 } from '@ui/state';
 
 function render(shipId: string, fleetId = 'fleet-0'): ShipBlueprintElement {
@@ -21,10 +22,30 @@ function render(shipId: string, fleetId = 'fleet-0'): ShipBlueprintElement {
   return element;
 }
 
+function chooseExtra(element: ShipBlueprintElement, value: string) {
+  const select = element.querySelector(
+    '.extra-slot select'
+  ) as HTMLSelectElement;
+  select.value = value;
+  select.dispatchEvent(new Event('change'));
+}
+
+function visibleParts(element: ShipBlueprintElement): string[] {
+  return Array.from(element.querySelectorAll<HTMLElement>('.part-option'))
+    .filter((option) => !option.hidden)
+    .map((option) => option.dataset.partId!);
+}
+
+function searchParts(element: ShipBlueprintElement, query: string): string[] {
+  const search = element.querySelector('.part-search') as HTMLInputElement;
+  search.value = query;
+  search.dispatchEvent(new Event('input'));
+  return visibleParts(element);
+}
+
 describe('ShipBlueprint', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
-    window.sessionStorage.clear();
     resetFleets();
   });
 
@@ -53,90 +74,60 @@ describe('ShipBlueprint', () => {
     expect(
       readouts.querySelector('[data-blueprint-stat="movement"]')?.textContent
     ).toBe('1');
-    const header = element.querySelector('.blueprint-header')!;
-    const clear = header.querySelector(
-      '.clear-blueprint-btn'
-    ) as HTMLButtonElement;
-    expect(clear.getAttribute('aria-label')).toBe(
-      'Reset Interceptor to starting parts'
-    );
-    expect(clear.hidden).toBe(true);
-    expect(
-      header.querySelector('.remove-btn')?.getAttribute('aria-label')
-    ).toBe('Remove Interceptor');
   });
 
-  test('clears custom parts and Muon Source back to the starting blueprint', () => {
+  test('offers a reset only while the parts differ from the starting ones', () => {
+    const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
+    updateShipType('fleet-0', ship.id, { quantity: 3 });
+    const { blueprint, config } = structuredClone(ship);
+    const element = render(ship.id);
+    const reset = element.querySelector(
+      '.reset-parts-btn'
+    ) as HTMLButtonElement;
+    expect(reset.hidden).toBe(true);
+
+    element.querySelector<HTMLButtonElement>('.blueprint-slot')!.click();
+    element
+      .querySelector<HTMLButtonElement>('.part-option[data-part-id="plc"]')!
+      .click();
+    chooseExtra(element, 'mus');
+    expect(ship.blueprint).not.toEqual(blueprint!);
+    expect(reset.hidden).toBe(false);
+
+    reset.click();
+    expect(ship).toMatchObject({ quantity: 3, config });
+    expect(ship.blueprint).toEqual(blueprint!);
+    expect(reset.hidden).toBe(true);
+  });
+
+  test('chooses Muon Source from the corner menu without using a board slot', () => {
     const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
-    const clear = element.querySelector(
-      '.clear-blueprint-btn'
-    ) as HTMLButtonElement;
-
-    (element.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
-    (
-      element.querySelector(
-        '.part-option[data-part-id="plc"]'
-      ) as HTMLButtonElement
-    ).click();
-    const muon = element.querySelector('.muon-checkbox') as HTMLInputElement;
-    muon.checked = true;
-    muon.dispatchEvent(new Event('change'));
-    expect(clear.hidden).toBe(false);
-
-    clear.click();
-
-    expect(ship.blueprint).toEqual({
-      slots: ['nus', 'ioc', null, 'nud'],
-      muonSource: false,
-    });
-    expect(ship.config.cannons?.plasma).toBe(0);
+    const slots = [...ship.blueprint!.slots];
+    const initiative = ship.config.initiative!;
+    const image = element.querySelector('.extra-slot img') as HTMLImageElement;
+    const energy = element.querySelector('[data-blueprint-stat="energy"]')!;
     expect(
-      (element.querySelector('.muon-checkbox') as HTMLInputElement).checked
-    ).toBe(false);
-    expect(element.querySelector('.blueprint-slot.selected')).toBeNull();
-    expect(clear.hidden).toBe(true);
-  });
+      Array.from(
+        element.querySelectorAll('.extra-slot option'),
+        (option) => option.textContent
+      )
+    ).toEqual(['None', 'Muon Source']);
+    expect(image.hidden).toBe(true);
+    expect(energy.textContent).toBe('2/3');
 
-  test('keeps Muon Source visible in the workbench', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const element = render(ship.id);
-    const external = element.querySelector('.external-section')!;
+    chooseExtra(element, 'mus');
 
-    expect(external.getAttribute('aria-label')).toBe('Muon Source');
+    expect(ship.blueprint).toEqual({ slots, muonSource: true });
+    expect(ship.config.initiative).toBe(initiative + 1);
+    expect(image.hidden).toBe(false);
+    expect(energy.textContent).toBe('2/5');
 
-    const muon = element.querySelector('.muon-checkbox') as HTMLInputElement;
-    expect(muon.type).toBe('checkbox');
-    muon.checked = true;
-    muon.dispatchEvent(new Event('change'));
+    chooseExtra(element, '');
 
-    expect(ship.blueprint?.muonSource).toBe(true);
-    expect(muon.checked).toBe(true);
-  });
-
-  test('immediately disables Muon Source for the other ships in its fleet', () => {
-    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-    const interceptor = render(interceptorShip.id);
-    const cruiser = render(cruiserShip.id);
-    const interceptorMuon = interceptor.querySelector(
-      '.muon-checkbox'
-    ) as HTMLInputElement;
-    const cruiserMuon = cruiser.querySelector(
-      '.muon-checkbox'
-    ) as HTMLInputElement;
-
-    interceptorMuon.checked = true;
-    interceptorMuon.dispatchEvent(new Event('change'));
-
-    expect(cruiserMuon.disabled).toBe(true);
-    expect(cruiserMuon.title).toBe('Muon Source is installed on another ship');
-
-    interceptorMuon.checked = false;
-    interceptorMuon.dispatchEvent(new Event('change'));
-
-    expect(cruiserMuon.disabled).toBe(false);
-    expect(cruiserMuon.title).toBe('');
+    expect(ship.blueprint).toEqual({ slots, muonSource: false });
+    expect(ship.config.initiative).toBe(initiative);
+    expect(image.hidden).toBe(true);
   });
 
   test('renders hull without a plus sign', () => {
@@ -165,7 +156,7 @@ describe('ShipBlueprint', () => {
     );
   });
 
-  test('opens a searchable bucketed dialog with sections collapsed by default', () => {
+  test('opens every part in one grid of labeled groups', () => {
     const ship = addOrSwapShipPreset('fleet-0', 'cruiser')!;
     const element = render(ship.id);
     const firstSlot = element.querySelector(
@@ -187,84 +178,35 @@ describe('ShipBlueprint', () => {
     expect(
       (element.querySelector('.remove-part-btn') as HTMLButtonElement).hidden
     ).toBe(true);
-    expect(
-      Array.from(element.querySelectorAll('.part-bucket h4')).map(
-        (heading) => heading.textContent
-      )
-    ).toEqual([
-      'Energy',
-      'Movement',
-      'Initiative',
-      'Computer',
-      'Shield',
+    const headings = Array.from(
+      element.querySelectorAll<HTMLElement>('.part-group h4')
+    );
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      'Weapons',
+      'Computers',
+      'Shields',
       'Hull',
-      'Repair',
-      'Cannon',
-      'Missile',
+      'Drives',
+      'Energy',
       'Homebrew',
     ]);
-    const buckets = Array.from(
-      element.querySelectorAll<HTMLDetailsElement>('.part-bucket')
-    );
     expect(
-      buckets.every((section) =>
-        section
-          .querySelector('summary')
-          ?.classList.contains('ui-disclosure-summary')
-      )
-    ).toBe(true);
-    expect(buckets.every((section) => !section.open)).toBe(true);
-    (buckets[0].querySelector('summary') as HTMLElement).click();
-    expect(buckets[0].open).toBe(true);
-    buckets[0].open = false;
-
-    const search = element.querySelector('.part-search') as HTMLInputElement;
-    search.value = 'sentient hull';
-    search.dispatchEvent(new Event('input'));
-    expect(buckets.every((section) => section.open)).toBe(true);
-    expect(
-      Array.from(element.querySelectorAll<HTMLElement>('.part-option')).filter(
-        (option) => !option.hidden
-      )
-    ).toHaveLength(2);
-    expect(element.querySelector('.part-option-copy small')).toBeNull();
+      element
+        .querySelector('.part-option[data-part-id="plc"] img')
+        ?.getAttribute('alt')
+    ).toBe('Plasma Cannon');
+    const parts = visibleParts(element);
+    expect(new Set(parts).size).toBe(parts.length);
+    expect(parts).not.toContain('mus');
   });
 
-  test('keeps homebrew in a labeled final section without covering installed artwork', () => {
+  test('labels an installed homebrew part without covering its artwork', () => {
     const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
 
     (element.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
-    const sections = Array.from(
-      element.querySelectorAll<HTMLDetailsElement>('.part-bucket')
-    );
-    const homebrew = sections.at(-1)!;
-    expect(homebrew.dataset.bucket).toBe('homebrew');
-    expect(homebrew.open).toBe(false);
-    expect(
-      homebrew.querySelector('.part-bucket-description')?.textContent
-    ).toBe('Community balance variants');
-    expect(
-      Array.from(
-        homebrew.querySelectorAll<HTMLButtonElement>('.part-option')
-      ).map((option) => ({
-        id: option.dataset.partId,
-        tier: option.dataset.partTier,
-      }))
-    ).toEqual([
-      { id: 'imhmod', tier: 'homebrew' },
-      { id: 'phsmod', tier: 'homebrew' },
-    ]);
-    expect(
-      sections
-        .slice(0, -1)
-        .some((section) =>
-          section.querySelector('.part-option[data-part-tier="homebrew"]')
-        )
-    ).toBe(false);
-
-    homebrew
-      .querySelector<HTMLButtonElement>('[data-part-id="imhmod"]')!
+    element
+      .querySelector<HTMLButtonElement>('.part-option[data-part-id="imhmod"]')!
       .click();
 
     expect(ship.blueprint?.slots[2]).toBe('imhmod');
@@ -305,108 +247,49 @@ describe('ShipBlueprint', () => {
     expect(document.activeElement).toBe(slot);
   });
 
-  test('searches only tile names, not headings or stats', () => {
+  test('searches part names, groups, and weapon kinds across every part', () => {
     const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
-
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    const search = element.querySelector('.part-search') as HTMLInputElement;
-    search.value = 'initiative';
-    search.dispatchEvent(new Event('input'));
+    const all = visibleParts(element);
 
+    expect(searchParts(element, 'nuclear source')).toEqual(['nus']);
     expect(
-      Array.from(element.querySelectorAll<HTMLElement>('.part-option')).filter(
-        (option) => !option.hidden
-      )
-    ).toHaveLength(0);
-    expect(
-      (element.querySelector('.part-search-empty') as HTMLElement).hidden
-    ).toBe(false);
+      Array.from(element.querySelectorAll<HTMLElement>('.part-group'))
+        .filter((section) => !section.hidden)
+        .map((section) => section.querySelector('h4')!.textContent)
+    ).toEqual(['Energy']);
+    // A Conifold Field is hull, and an Ion Turret is a cannon.
+    expect(searchParts(element, 'Hull')).toContain('cof');
+    expect(searchParts(element, 'cannon')).toContain('iot');
+    expect(searchParts(element, 'cannon')).not.toContain('anm');
 
-    search.value = 'nuclear source';
-    search.dispatchEvent(new Event('input'));
-    const visibleOptions = Array.from(
-      element.querySelectorAll<HTMLElement>('.part-option')
-    ).filter((option) => !option.hidden);
-    expect(visibleOptions).toHaveLength(1);
-    expect(visibleOptions[0].dataset.partId).toBe('nus');
+    const empty = element.querySelector('.part-search-empty') as HTMLElement;
+    expect(empty.hidden).toBe(true);
+    expect(searchParts(element, 'warp core')).toEqual([]);
+    expect(empty.hidden).toBe(false);
+    expect(searchParts(element, '')).toEqual(all);
   });
 
-  test('loads picker images only for expanded sections', () => {
+  test('focuses the search only where there is a keyboard and mouse', () => {
     const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
     const element = render(ship.id);
+    const search = element.querySelector('.part-search');
+    const originalMatchMedia = window.matchMedia;
+    const openWith = (matches: boolean) => {
+      window.matchMedia = (() => ({ matches })) as never;
+      (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
+      const focused = document.activeElement === search;
+      (element.querySelector('.dialog-close') as HTMLButtonElement).click();
+      return focused;
+    };
 
-    (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    const sections = Array.from(
-      element.querySelectorAll<HTMLDetailsElement>('.part-bucket')
-    );
-    const images = Array.from(
-      element.querySelectorAll<HTMLImageElement>('.part-option img')
-    );
-
-    expect(images.every((image) => !image.hasAttribute('src'))).toBe(true);
-    expect(images.every((image) => image.dataset.src?.endsWith('.webp'))).toBe(
-      true
-    );
-
-    sections[0].open = true;
-    sections[0].dispatchEvent(new Event('toggle'));
-
-    expect(
-      Array.from(
-        sections[0].querySelectorAll<HTMLImageElement>('.part-option img')
-      ).every((image) => image.hasAttribute('src'))
-    ).toBe(true);
-    expect(
-      sections
-        .slice(1)
-        .flatMap((section) =>
-          Array.from(
-            section.querySelectorAll<HTMLImageElement>('.part-option img')
-          )
-        )
-        .every((image) => !image.hasAttribute('src'))
-    ).toBe(true);
-  });
-
-  test('loads only matching picker images while searching', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const element = render(ship.id);
-
-    (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    const search = element.querySelector('.part-search') as HTMLInputElement;
-    search.value = 'sentient hull';
-    search.dispatchEvent(new Event('input'));
-
-    const options = Array.from(
-      element.querySelectorAll<HTMLButtonElement>('.part-option')
-    );
-    const matching = options.filter((option) => !option.hidden);
-    const hidden = options.filter((option) => option.hidden);
-    expect(matching).toHaveLength(2);
-    expect(
-      matching.every((option) =>
-        option.querySelector('img')?.hasAttribute('src')
-      )
-    ).toBe(true);
-    expect(
-      hidden.every(
-        (option) => !option.querySelector('img')?.hasAttribute('src')
-      )
-    ).toBe(true);
-
-    search.value = '';
-    search.dispatchEvent(new Event('input'));
-    expect(
-      Array.from(
-        element.querySelectorAll<HTMLDetailsElement>('.part-bucket')
-      ).every((section) => !section.open)
-    ).toBe(true);
-    expect(
-      options.filter((option) =>
-        option.querySelector('img')?.hasAttribute('src')
-      )
-    ).toHaveLength(2);
+    try {
+      expect(openWith(false)).toBe(false);
+      expect(openWith(true)).toBe(true);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   test('only removes replacement parts and restores the starting part', () => {
@@ -433,15 +316,12 @@ describe('ShipBlueprint', () => {
       '.remove-part-btn'
     ) as HTMLButtonElement;
     expect(remove.hidden).toBe(true);
-    expect(
-      (element.querySelector('.drive-warning') as HTMLElement).hidden
-    ).toBe(true);
     expect(ship.blueprint?.slots[3]).toBe('nud');
     (element.querySelector('.dialog-close') as HTMLButtonElement).click();
 
     (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
     expect(remove.hidden).toBe(false);
-    expect(remove.textContent).toBe('Remove Antimatter Cannon');
+    expect(remove.getAttribute('aria-label')).toBe('Remove Antimatter Cannon');
     remove.click();
     expect(ship.blueprint?.slots[0]).toBe('nus');
     expect(energyReadout.textContent).toBe('2/3');
@@ -460,74 +340,9 @@ describe('ShipBlueprint', () => {
     expect(ship.blueprint?.slots[2]).toBe('plc');
     (element.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
     expect(remove.hidden).toBe(false);
-    expect(remove.textContent).toBe('Remove Plasma Cannon');
+    expect(remove.getAttribute('aria-label')).toBe('Remove Plasma Cannon');
     remove.click();
     expect(ship.blueprint?.slots[2]).toBeNull();
-  });
-
-  test('shows three recently used parts first in an expanded picker section', () => {
-    const ship = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const element = render(ship.id);
-
-    const installFromDialog = (slot: number, partId: string) => {
-      (
-        element.querySelector(`[data-slot="${slot}"]`) as HTMLButtonElement
-      ).click();
-      (
-        element.querySelector(
-          `.part-option[data-part-id="${partId}"]`
-        ) as HTMLButtonElement
-      ).click();
-    };
-
-    installFromDialog(2, 'anc');
-    installFromDialog(1, 'plc');
-    installFromDialog(0, 'fus');
-    (element.querySelector('[data-slot="3"]') as HTMLButtonElement).click();
-    const recentSection = element.querySelector<HTMLDetailsElement>(
-      '.part-bucket[data-bucket="recently-used"]'
-    )!;
-    const recentPartIds = () =>
-      Array.from(
-        recentSection.querySelectorAll<HTMLButtonElement>('.part-option')
-      ).map((button) => button.dataset.partId);
-    expect(element.querySelector('.part-buckets')?.firstElementChild).toBe(
-      recentSection
-    );
-    expect(recentSection.querySelector('h4')?.textContent).toBe(
-      'Recently used'
-    );
-    expect(recentSection.open).toBe(true);
-    expect(recentPartIds()).toEqual(['fus', 'plc', 'anc']);
-
-    expect(
-      recentSection.querySelector<HTMLButtonElement>(
-        '.part-option[data-part-id="anc"]'
-      )
-    ).not.toBeNull();
-    recentSection
-      .querySelector<HTMLButtonElement>('.part-option[data-part-id="anc"]')!
-      .click();
-    expect(ship.blueprint?.slots[3]).toBe('anc');
-
-    (element.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    expect(
-      Array.from(
-        element.querySelectorAll<HTMLButtonElement>(
-          '.part-bucket[data-bucket="recently-used"] .part-option'
-        )
-      ).map((button) => button.dataset.partId)
-    ).toEqual(['anc', 'fus', 'plc']);
-    (element.querySelector('.dialog-close') as HTMLButtonElement).click();
-    installFromDialog(0, 'axc');
-    (element.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
-    expect(
-      Array.from(
-        element.querySelectorAll<HTMLButtonElement>(
-          '.part-bucket[data-bucket="recently-used"] .part-option'
-        )
-      ).map((button) => button.dataset.partId)
-    ).toEqual(['anc', 'fus', 'plc']);
   });
 
   test('covers Planta-only unavailable slots and does not make them selectable', () => {
@@ -574,89 +389,6 @@ describe('ShipBlueprint', () => {
     expect(orbitalMovement.textContent).toBe('');
   });
 
-  test('keeps recently added parts specific to each fleet', () => {
-    const defenderShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const defender = render(defenderShip.id);
-    (defender.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
-    (
-      defender.querySelector(
-        '.part-option[data-part-id="anc"]'
-      ) as HTMLButtonElement
-    ).click();
-
-    const attackerShip = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-    const attacker = render(attackerShip.id, 'fleet-1');
-
-    (attacker.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
-    expect(
-      attacker.querySelector('.part-bucket[data-bucket="recently-used"]')
-    ).toBeNull();
-    (
-      attacker.querySelector(
-        '.part-option[data-part-id="plc"]'
-      ) as HTMLButtonElement
-    ).click();
-
-    (defender.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
-    expect(
-      Array.from(
-        defender.querySelectorAll<HTMLButtonElement>(
-          '.part-bucket[data-bucket="recently-used"] .part-option'
-        )
-      ).map((button) => button.dataset.partId)
-    ).toEqual(['anc']);
-    (defender.querySelector('.dialog-close') as HTMLButtonElement).click();
-    (attacker.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    expect(
-      Array.from(
-        attacker.querySelectorAll<HTMLButtonElement>(
-          '.part-bucket[data-bucket="recently-used"] .part-option'
-        )
-      ).map((button) => button.dataset.partId)
-    ).toEqual(['plc']);
-  });
-
-  test('shows fleet recent parts in every blueprint picker', () => {
-    const interceptorShip = addOrSwapShipPreset('fleet-0', 'interceptor')!;
-    const cruiserShip = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-    const interceptor = render(interceptorShip.id);
-    const cruiser = render(cruiserShip.id);
-    const recentPartIds = (element: ShipBlueprintElement) =>
-      Array.from(
-        element.querySelectorAll<HTMLButtonElement>(
-          '.part-bucket[data-bucket="recently-used"] .part-option'
-        )
-      ).map((button) => button.dataset.partId);
-    const installFromDialog = (
-      element: ShipBlueprintElement,
-      slot: number,
-      partId: string
-    ) => {
-      (
-        element.querySelector(`[data-slot="${slot}"]`) as HTMLButtonElement
-      ).click();
-      (
-        element.querySelector(
-          `.part-option[data-part-id="${partId}"]`
-        ) as HTMLButtonElement
-      ).click();
-    };
-
-    installFromDialog(interceptor, 2, 'anc');
-    (cruiser.querySelector('[data-slot="2"]') as HTMLButtonElement).click();
-    expect(recentPartIds(cruiser)).toEqual(['anc']);
-    (
-      cruiser.querySelector(
-        '.part-option[data-part-id="plc"]'
-      ) as HTMLButtonElement
-    ).click();
-    (interceptor.querySelector('[data-slot="1"]') as HTMLButtonElement).click();
-    expect(recentPartIds(interceptor)).toEqual(['plc', 'anc']);
-    (interceptor.querySelector('.dialog-close') as HTMLButtonElement).click();
-    (cruiser.querySelector('[data-slot="0"]') as HTMLButtonElement).click();
-    expect(recentPartIds(cruiser)).toEqual(['plc', 'anc']);
-  });
-
   test('keeps drives out of starbase and orbital pickers', () => {
     setFleetFaction('fleet-0', 'terran');
     const starbase = addOrSwapShipPreset('fleet-0', 'starbase')!;
@@ -668,8 +400,5 @@ describe('ShipBlueprint', () => {
         (option) => option.dataset.search?.includes('drive')
       )
     ).toBe(false);
-    expect(
-      (element.querySelector('.drive-warning') as HTMLElement).hidden
-    ).toBe(true);
   });
 });

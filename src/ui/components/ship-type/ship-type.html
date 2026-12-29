@@ -1,18 +1,22 @@
-<div class="ship-type">
-  <header class="ui-cluster">
-    <span class="ship-type-name ui-text-strong"></span>
-    <div class="quantity">
+<article class="ship-blueprint">
+  <header class="blueprint-header ui-card__header">
+    <span class="ship-name ui-text-strong"></span>
+    <div>
       <calc-selector></calc-selector>
     </div>
-    <button
-      class="remove-btn ui-icon-button"
-      type="button"
-      aria-label="Remove ship type"
-    >
-      ×
-    </button>
   </header>
-  <div class="ship-tile">
-    <img class="ship-tile-image" alt="" />
+  <div class="blueprint-editor">
+    <div class="blueprint-canvas-wrap">
+      <div class="ship-tile">
+        <img class="ship-tile-image" alt="" />
+      </div>
+    </div>
+    <footer class="ui-card__footer">
+      <select class="version-select ui-select">
+        <option>Base</option>
+        <option>Advanced</option>
+        <option>Worlds Afar</option>
+      </select>
+    </footer>
   </div>
-</div>
+</article>

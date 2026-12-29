@@ -2,15 +2,18 @@ import { test, expect, beforeEach, afterEach, describe } from 'bun:test';
 import '../happydom';
 import {
   state,
-  addShipType,
-  removeShipType,
   updateShipType,
   resetFleets,
   setSimulationResults,
   setFleetFaction,
 } from '@ui/state';
-import { encodeBattleQuery, parseBattleQuery } from '@ui/share';
-import { monteCarloResults } from '@ui/test-helpers';
+import { encodeBattleHash, parseBattleHash } from '@ui/share';
+import {
+  addShipType,
+  battleLink,
+  fieldedShips,
+  simulationResults,
+} from '@ui/test-helpers';
 import { init as initApplication, setCombatClientFactoryForTests } from './app';
 import { exactDpsPlannerOverrides } from '@calc/exact-combat';
 import indexHtml from './index.html' with { type: 'text' };
@@ -107,7 +110,6 @@ class DeferredCombatClient implements CombatClient {
 
 describe('App', () => {
   beforeEach(() => {
-    localStorage.clear();
     window.history.replaceState(null, '', '/');
     resetFleets();
     setSimulationResults(null);
@@ -139,7 +141,7 @@ describe('App', () => {
     const staleDispose = init();
     init();
 
-    setSimulationResults(monteCarloResults());
+    setSimulationResults(simulationResults());
     addShipType(state.fleets[0].id, ShipType.Interceptor, {
       cannons: { ion: 1 },
     });
@@ -173,82 +175,41 @@ describe('App', () => {
     expect(state.fleets[0].name).toBe('Terran');
     expect(state.fleets[1].name).toBe('Attacker');
 
-    const fleetNames = Array.from(document.querySelectorAll('.fleet-name')).map(
-      (name) => name.textContent
-    );
-    expect(fleetNames).toEqual(['Terran', 'Attacker']);
+    const chosen = Array.from(
+      document.querySelectorAll<HTMLSelectElement>('.faction-select')
+    ).map((select) => select.value);
+    expect(chosen).toEqual(['terran', '']);
   });
 
-  test('keeps fleet settings open while changing faction and color', () => {
+  test('keeps the faction dropdown focused after a choice', () => {
     const fleetElement = document.querySelectorAll('calc-fleet')[1];
-    const editButton = fleetElement.querySelector(
-      '.fleet-settings-btn'
-    ) as HTMLButtonElement;
-    const dialog = fleetElement.querySelector(
-      '.fleet-settings-dialog'
-    ) as HTMLDialogElement;
-    editButton.click();
-
-    const factionSelect = dialog.querySelector(
+    const factionSelect = fleetElement.querySelector(
       '.faction-select'
     ) as HTMLSelectElement;
     factionSelect.focus();
     factionSelect.value = 'rho-indi';
     factionSelect.dispatchEvent(new Event('change'));
 
-    expect(dialog.open).toBe(true);
-    expect(dialog.isConnected).toBe(true);
     expect(document.querySelectorAll('calc-fleet')[1]).toBe(fleetElement);
     expect(document.activeElement).toBe(factionSelect);
     expect(state.fleets[1].factionId).toBe('rho-indi');
-
-    const redButton = dialog.querySelector(
-      '.color-option[value="red"]'
-    ) as HTMLButtonElement;
-    redButton.focus();
-    redButton.click();
-
-    expect(dialog.open).toBe(true);
-    expect(dialog.isConnected).toBe(true);
-    expect(document.querySelectorAll('calc-fleet')[1]).toBe(fleetElement);
-    expect(document.activeElement).toBe(redButton);
-    expect(state.fleets[1].colorId).toBe('red');
   });
 
   test('uses The Ancients for an NPC defender fleet', async () => {
     const defender = document.querySelector('calc-fleet')!;
-    const ancientPicker = defender.querySelector(
-      '[aria-label="Add Ancient layout"]'
-    ) as HTMLSelectElement;
-
-    ancientPicker.value = 'ancient';
-    ancientPicker.dispatchEvent(new Event('change'));
+    const choose = (selector: string, value: string) => {
+      const select = defender.querySelector(selector) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    choose('.faction-select', 'ancients');
 
     await settle();
 
     expect(state.fleets[0].name).toBe('The Ancients');
-    expect(defender.querySelector('.fleet-name')?.textContent).toBe(
-      'The Ancients'
-    );
-    expect(state.fleets[0].colorId).toBe('neutral');
-  });
-
-  test('restores defender name after removing the last NPC ship', async () => {
-    const defender = document.querySelector('calc-fleet')!;
-    const ancientPicker = defender.querySelector(
-      '[aria-label="Add Ancient layout"]'
-    ) as HTMLSelectElement;
-
-    ancientPicker.value = 'ancient';
-    ancientPicker.dispatchEvent(new Event('change'));
-    await settle();
-
-    const removeButton = defender.querySelector(
-      'calc-ship-type .remove-btn'
-    ) as HTMLButtonElement;
-    removeButton.click();
-
-    expect(defender.querySelector('.fleet-name')?.textContent).toBe('Defender');
+    expect(
+      defender.querySelector<HTMLSelectElement>('.faction-select')!.value
+    ).toBe('ancients');
   });
 
   test('add fleet button stops at six players plus neutrals', () => {
@@ -265,7 +226,7 @@ describe('App', () => {
     expect(state.fleets.length).toBe(7);
   });
 
-  test('clear all button resets to default state', () => {
+  test('reset button resets to default state', () => {
     const addBtn = document.getElementById(
       'add-fleet-btn'
     ) as HTMLButtonElement;
@@ -274,15 +235,15 @@ describe('App', () => {
     expect(state.fleets.length).toBe(4);
 
     setSimulationResults(
-      monteCarloResults({
-        victoryProbability: { Defender: 0.5, 'Attacker 1': 0.5 },
+      simulationResults({
+        victoryProbability: { 'fleet-0': 0.5, 'fleet-1': 0.5 },
       })
     );
 
     const clearBtn = document.getElementById(
       'clear-all-btn'
     ) as HTMLButtonElement;
-    expect(clearBtn.textContent?.trim()).toBe('Clear setup');
+    expect(clearBtn.textContent?.trim()).toBe('Reset');
     clearBtn.click();
 
     expect(state.fleets.length).toBe(2);
@@ -317,21 +278,9 @@ describe('App', () => {
       ]
     ).toHaveLength(8);
     expect(state.simulationResults!.reputationDraws.available).toBe(true);
-    expect(state.simulationResults!.tier).toBe('exact-optimal');
-    expect(state.simulationResults!.methodLabel).toBe(
-      'Exact · optimal targeting'
-    );
-    expect(state.simulationResults!.diagnostics.attempts).not.toHaveLength(0);
-
     const resultsContainer = document.getElementById('results-container')!;
     const resultsElement = resultsContainer.querySelector('calc-results');
     expect(resultsElement).not.toBeNull();
-
-    const liveBar = document.getElementById('live-bar')!;
-    expect(liveBar.hidden).toBe(false);
-    expect(liveBar.tagName).toBe('BUTTON');
-    expect(liveBar.getAttribute('aria-label')).toContain('View full results');
-    expect(liveBar.querySelector('.live-verdict')!.textContent).not.toBe('');
   });
 
   test('shows pending state while combat runs and ignores a stale response', async () => {
@@ -350,9 +299,8 @@ describe('App', () => {
     expect(
       document.querySelector('.results-section')?.getAttribute('aria-busy')
     ).toBe('true');
-    expect(document.getElementById('results-status')?.textContent).toBe(
-      'Updating odds…'
-    );
+    expect(document.getElementById('results-status')?.hidden).toBe(true);
+    expect(document.querySelector('.odds-item strong')?.textContent).toBe('–');
 
     await settle();
     expect(deferredClient.pending).toHaveLength(1);
@@ -377,7 +325,7 @@ describe('App', () => {
     expect(document.getElementById('results-status')?.hidden).toBe(true);
   });
 
-  test('hides live odds on the about page', async () => {
+  test('switches between the home and about pages', async () => {
     addShipType(state.fleets[0].id, ShipType.Interceptor, {
       cannons: { ion: 1 },
     });
@@ -387,49 +335,25 @@ describe('App', () => {
     });
     await settle();
 
-    const liveBar = document.getElementById('live-bar')!;
-    expect(liveBar.hidden).toBe(false);
-
     (document.querySelector('a[href="/about"]') as HTMLAnchorElement).click();
     expect(window.location.pathname).toBe('/about');
-    expect(liveBar.hidden).toBe(true);
     expect(document.getElementById('home-content')?.hidden).toBe(true);
     expect(document.getElementById('about-content')?.hidden).toBe(false);
     expect(
       document.querySelector('a[href="/about"]')?.getAttribute('aria-current')
     ).toBe('page');
 
-    (document.querySelector('a[href="/"]') as HTMLAnchorElement).click();
+    (
+      document.querySelector('.nav-link[href="/"]') as HTMLAnchorElement
+    ).click();
     expect(window.location.pathname).toBe('/');
-    expect(liveBar.hidden).toBe(false);
     expect(document.getElementById('home-content')?.hidden).toBe(false);
     expect(document.getElementById('about-content')?.hidden).toBe(true);
     expect(
-      document.querySelector('a[href="/"]')?.getAttribute('aria-current')
+      document
+        .querySelector('.nav-link[href="/"]')
+        ?.getAttribute('aria-current')
     ).toBe('page');
-  });
-
-  test('uses shortened faction names in live odds', () => {
-    setFleetFaction(state.fleets[1].id, 'eridani');
-    setSimulationResults(
-      monteCarloResults({
-        victoryProbability: {
-          [state.fleets[0].id]: 0.1,
-          [state.fleets[1].id]: 0.9,
-        },
-      })
-    );
-
-    (document.querySelector('a[href="/about"]') as HTMLAnchorElement).click();
-    (document.querySelector('a[href="/"]') as HTMLAnchorElement).click();
-
-    const liveBar = document.getElementById('live-bar')!;
-    expect(liveBar.querySelector('.live-verdict')!.textContent).toBe(
-      'Eridani 90.0%'
-    );
-    expect(liveBar.getAttribute('aria-label')).toContain(
-      'Eridani 90.0 percent'
-    );
   });
 
   test('auto-simulates three fleets with exact combat', async () => {
@@ -444,7 +368,6 @@ describe('App', () => {
     await settle();
 
     expect(state.simulationResults).not.toBeNull();
-    expect(state.simulationResults!.method).toBe('exact');
     expect(
       state.simulationResults!.victoryProbability[state.fleets[0].id]
     ).toBeCloseTo(66 / 121, 9);
@@ -481,6 +404,61 @@ describe('App', () => {
     }
   });
 
+  test('solves an attack by a Starbase exactly', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/${battleLink(
+        { ships: [{ preset: 'interceptor', quantity: 1 }] },
+        {
+          factionId: 'terran',
+          ships: [{ preset: 'starbase', quantity: 1 }],
+        }
+      )}`
+    );
+    init();
+    await settle();
+    window.history.replaceState(null, '', '/');
+
+    expect(fieldedShips(1)[0].type).toBe(ShipType.Starbase);
+    expect(
+      state.simulationResults!.victoryProbability[state.fleets[1].id]
+    ).toBeGreaterThan(0.5);
+  });
+
+  test('solves a battle against mixed Ancients', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/${battleLink(
+        {
+          ships: [
+            { preset: 'ancient', quantity: 2 },
+            { preset: 'guardian', quantity: 1 },
+            { preset: 'gcds', quantity: 1 },
+          ],
+        },
+        { ships: [{ preset: 'dreadnought', quantity: 2 }] }
+      )}`
+    );
+    init();
+    await settle();
+    window.history.replaceState(null, '', '/');
+
+    const [defender, attacker] = state.fleets;
+    expect(defender.name).toBe('The Ancients');
+    expect(defender.shipTypes.map((ship) => ship.type)).toEqual([
+      ShipType.Ancient,
+      ShipType.Guardian,
+      ShipType.GCDS,
+    ]);
+    const { victoryProbability } = state.simulationResults!;
+    expect(victoryProbability[defender.id]).toBeGreaterThan(0.9);
+    expect(
+      victoryProbability[defender.id] + victoryProbability[attacker.id]
+    ).toBeCloseTo(1);
+  });
+
   test('auto-simulates populated fleets while an added fleet is empty', async () => {
     const addBtn = document.getElementById(
       'add-fleet-btn'
@@ -504,7 +482,7 @@ describe('App', () => {
     expect(document.querySelector('calc-results')).not.toBeNull();
   });
 
-  test('keeps duplicate faction attackers separate in live odds', async () => {
+  test('keeps duplicate faction attackers separate', async () => {
     const addBtn = document.getElementById(
       'add-fleet-btn'
     ) as HTMLButtonElement;
@@ -635,6 +613,25 @@ describe('App', () => {
     ).toEqual([undefined, undefined]);
   });
 
+  test('keeps the old odds up until new ones replace them', async () => {
+    addShipType(state.fleets[0].id, ShipType.Interceptor, {
+      cannons: { ion: 1 },
+    });
+    const attacker = addShipType(state.fleets[1].id, ShipType.Cruiser, {
+      cannons: { ion: 1 },
+    });
+    await settle();
+    const odds = () => document.querySelector('.odds-list')!.textContent;
+    const oldOdds = odds();
+    expect(oldOdds).toContain('%');
+
+    updateShipType(state.fleets[1].id, attacker.id, { quantity: 2 });
+    expect(odds()).toBe(oldOdds);
+
+    await settle();
+    expect(odds()).not.toBe(oldOdds);
+  });
+
   test('clears results when a fleet empties', async () => {
     addShipType(state.fleets[0].id, ShipType.Interceptor, {
       cannons: { ion: 1 },
@@ -645,44 +642,41 @@ describe('App', () => {
     await settle();
     expect(state.simulationResults).not.toBeNull();
 
-    removeShipType(state.fleets[1].id, attacker.id);
+    updateShipType(state.fleets[1].id, attacker.id, { quantity: 0 });
     await settle();
 
     expect(state.simulationResults).toBeNull();
-    expect(document.querySelector('calc-results')).toBeNull();
-    expect(document.getElementById('live-bar')!.hidden).toBe(true);
+    expect(document.querySelector('.results-card--empty')).not.toBeNull();
   });
 
-  test('persists the setup and restores it on the next init', () => {
+  test('keeps the battle on reload and starts empty at the plain address', () => {
     addShipType(
       state.fleets[1].id,
       ShipType.Cruiser,
       getStartingShipConfig('cruiser').config
     );
-    const saved = localStorage.getItem('luminary:setup');
-    expect(saved).toStartWith('b=4');
+    const hash = window.location.hash;
+    expect(hash).toBe(encodeBattleHash(state.fleets));
 
-    // Simulate a fresh page load with no battle in the URL. Resetting fires
-    // the save subscription, so put the snapshot back before re-initializing.
-    resetFleets();
-    localStorage.setItem('luminary:setup', saved!);
-    setSimulationResults(null);
-    document.documentElement.innerHTML = indexHtml;
-    window.history.replaceState(null, '', '/');
-    init();
-
-    expect(state.fleets[1].shipTypes).toHaveLength(1);
-    expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
-    // The restored battle also lands back in the URL for sharing.
-    expect(window.location.search).toBe(`?${saved}`);
+    const load = (address: string) => {
+      resetFleets();
+      document.documentElement.innerHTML = indexHtml;
+      window.history.replaceState(null, '', address);
+      init();
+      return fieldedShips(1).map((ship) => ship.type);
+    };
+    expect(load(`/${hash}`)).toEqual([ShipType.Cruiser]);
+    expect(load('/')).toEqual([]);
   });
 });
 
 describe('App shared battle links', () => {
-  const SHARED_QUERY = '?v=3&d.interceptor=3&a.cruiser=2&a.planner=dps';
+  const SHARED_HASH = battleLink(
+    { ships: [{ preset: 'interceptor', quantity: 3 }] },
+    { plannerType: 'dps', ships: [{ preset: 'cruiser', quantity: 2 }] }
+  );
 
   beforeEach(() => {
-    localStorage.clear();
     resetFleets();
     setSimulationResults(null);
     document.documentElement.innerHTML = indexHtml;
@@ -692,16 +686,16 @@ describe('App shared battle links', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  test('loads fleets from the query string and simulates on init', async () => {
-    window.history.replaceState(null, '', `/${SHARED_QUERY}`);
+  test('loads fleets from the hash and simulates on init', async () => {
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
     init();
 
     expect(state.fleets.length).toBe(2);
     expect(state.fleets[0].name).toBe('Defender');
     expect(state.fleets[0].shipTypes[0].type).toBe(ShipType.Interceptor);
     expect(state.fleets[0].shipTypes[0].quantity).toBe(3);
-    expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
-    expect(state.fleets[1].shipTypes[0].config.hull).toBe(1);
+    expect(fieldedShips(1)[0].type).toBe(ShipType.Cruiser);
+    expect(fieldedShips(1)[0].config.hull).toBe(1);
     expect(state.fleets[1].plannerType).toBe('dps');
 
     await settle();
@@ -716,8 +710,21 @@ describe('App shared battle links', () => {
     window.history.replaceState(
       null,
       '',
-      `/${SHARED_QUERY}&d.planner=npc&a.planner=npc`
+      `/${battleLink(
+        {
+          plannerType: 'npc',
+          ships: [{ preset: 'interceptor', quantity: 3 }],
+        },
+        { plannerType: 'npc', ships: [{ preset: 'cruiser', quantity: 2 }] }
+      )}`
     );
+    const inline = new InlineCombatClient();
+    let result: CombatRunResult | undefined;
+    setCombatClientFactoryForTests(() => ({
+      run: async (fleets) => (result = await inline.run(fleets)),
+      cancel() {},
+      dispose() {},
+    }));
     init();
     await settle();
 
@@ -725,20 +732,81 @@ describe('App shared battle links', () => {
       'npc',
       'npc',
     ]);
-    expect(state.simulationResults?.methodLabel).toBe('Exact · NPC targeting');
+    expect(result?.methodLabel).toBe('Exact · NPC targeting');
   });
 
-  test('renders ship blueprints from the query string', () => {
+  test.each([
+    ['exact-optimal', 'exact', null],
+    ['exact-dps', 'exact', 'Too complex for Optimal. Used Max DPS removal.'],
+    [
+      'monte-carlo-dps',
+      'monte-carlo',
+      'Too complex to solve exactly. Estimated from 5,000 simulated battles, using Max DPS removal instead of Optimal.',
+    ],
+  ] as const)('notes a fallback to %s', async (tier, method, note) => {
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    const inline = new InlineCombatClient();
+    setCombatClientFactoryForTests(() => ({
+      run: async (fleets) => ({
+        ...(await inline.run(fleets)),
+        tier,
+        method,
+        iterations: 5000,
+      }),
+      cancel() {},
+      dispose() {},
+    }));
+    init();
+    await settle();
+    // The wrapped client resolves later than the inline one.
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+
+    expect(state.simulationResults!.fallbackNote).toBe(note);
+    const element = document.querySelector<HTMLElement>('.fallback-note')!;
+    expect(element.hidden).toBe(note === null);
+    expect(element.textContent).toBe(note ?? '');
+  });
+
+  test('has no fallback note when no fleet asked for Optimal', async () => {
+    const fleet = { plannerType: 'dps' as const };
     window.history.replaceState(
       null,
       '',
-      '/?v=3&d.interceptor=1&a.cruiser=1' +
-        '&a.cruiser.parts=elc-plc-_-nus-hul-nud'
+      `/${battleLink(
+        { ...fleet, ships: [{ preset: 'interceptor', quantity: 1 }] },
+        { ...fleet, ships: [{ preset: 'cruiser', quantity: 1 }] }
+      )}`
+    );
+    init();
+    await settle();
+
+    expect(state.simulationResults!.fallbackNote).toBeNull();
+  });
+
+  test('renders ship blueprints from the hash', () => {
+    window.history.replaceState(
+      null,
+      '',
+      `/${battleLink(
+        { ships: [{ preset: 'interceptor', quantity: 1 }] },
+        {
+          ships: [
+            {
+              preset: 'cruiser',
+              quantity: 1,
+              blueprint: {
+                slots: ['elc', 'plc', null, 'nus', 'hul', 'nud'],
+                muonSource: false,
+              },
+            },
+          ],
+        }
+      )}`
     );
     init();
 
     const slotLabels = Array.from(
-      document.querySelectorAll('calc-ship-blueprint')
+      document.querySelectorAll('calc-ship-blueprint:not(.ship--unfielded)')
     ).map((ship) =>
       Array.from(ship.querySelectorAll('.blueprint-slot')).map((slot) =>
         slot.getAttribute('aria-label')
@@ -749,9 +817,8 @@ describe('App shared battle links', () => {
     expect(slotLabels[1][1]).toBe('Slot 2: Plasma Cannon');
   });
 
-  test('ignores links and saved setups from unsupported versions', () => {
-    localStorage.setItem('luminary:setup', 'v=2&a.dreadnought=2');
-    window.history.replaceState(null, '', '/?v=2&a.cruiser=2&a.cruiser.hull=9');
+  test('ignores links from unsupported versions', () => {
+    window.history.replaceState(null, '', '/?v=3&a.cruiser=2');
     init();
 
     expect(state.fleets.every((fleet) => fleet.shipTypes.length === 0)).toBe(
@@ -759,26 +826,22 @@ describe('App shared battle links', () => {
     );
   });
 
-  test('a battle in the URL wins over the saved setup', () => {
-    localStorage.setItem('luminary:setup', 'v=3&a.dreadnought=2');
-    window.history.replaceState(null, '', '/?v=3&a.cruiser=2');
-    init();
-
-    expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
-  });
-
   test('does not simulate a shared battle with an empty fleet', async () => {
-    window.history.replaceState(null, '', '/?v=3&a.cruiser=2');
+    window.history.replaceState(
+      null,
+      '',
+      `/${battleLink({}, { ships: [{ preset: 'cruiser', quantity: 2 }] })}`
+    );
     init();
 
     expect(state.fleets[0].shipTypes.length).toBe(0);
-    expect(state.fleets[1].shipTypes.length).toBe(1);
+    expect(fieldedShips(1)).toHaveLength(1);
     await settle();
     expect(state.simulationResults).toBeNull();
   });
 
-  test('ignores an unrelated or malformed query', () => {
-    window.history.replaceState(null, '', '/?utm_source=discord');
+  test('ignores an unrelated or malformed address', () => {
+    window.history.replaceState(null, '', '/?utm_source=discord#results');
     init();
 
     expect(state.fleets.length).toBe(2);
@@ -788,36 +851,114 @@ describe('App shared battle links', () => {
     expect(state.simulationResults).toBeNull();
   });
 
+  test('gives each page a plain address, with home opening empty', () => {
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    init();
+    const click = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLAnchorElement>('.main-header a'))
+        .find((link) => link.textContent === label)!
+        .click();
+    const address = () => window.location.pathname + window.location.hash;
+    const aboutHidden = () => document.getElementById('about-content')!.hidden;
+
+    click('Luminary');
+    expect(address()).toBe('/');
+    expect(fieldedShips(1)).toHaveLength(0);
+
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    window.dispatchEvent(new Event('popstate'));
+    expect(fieldedShips(1)[0].quantity).toBe(2);
+
+    click('About');
+    expect(address()).toBe('/about');
+    expect(aboutHidden()).toBe(false);
+
+    click('Home');
+    expect(address()).toBe('/');
+    expect(aboutHidden()).toBe(true);
+    expect(fieldedShips(1)).toHaveLength(0);
+  });
+
+  test('goes back to the battle after a reset', () => {
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    init();
+    const entries = window.history.length;
+
+    document.getElementById('clear-all-btn')!.click();
+
+    expect(window.location.hash).toBe('');
+    expect(fieldedShips(1)).toHaveLength(0);
+    expect(window.history.length).toBe(entries + 1);
+  });
+
+  test('shows an empty results card until there are odds', () => {
+    init();
+    const text = () =>
+      document
+        .querySelector('.results-card--empty')!
+        .textContent!.replace(/\s+/g, ' ');
+    expect(text()).toContain('Defender –Attacker –');
+    expect(text()).toContain('Average survivors Defender–Attacker–');
+    const copy = document.querySelector('.copy-summary-btn');
+    expect((copy as HTMLButtonElement).disabled).toBe(true);
+
+    addShipType(
+      state.fleets[1].id,
+      ShipType.Cruiser,
+      getStartingShipConfig('cruiser').config
+    );
+    expect(text()).toContain('Cruiser–');
+  });
+
+  test('clears the battle when its hash is removed', () => {
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    init();
+    expect(fieldedShips(1)).toHaveLength(1);
+
+    window.history.replaceState(null, '', '/');
+    window.dispatchEvent(new Event('hashchange'));
+
+    expect(fieldedShips(0)).toHaveLength(0);
+    expect(fieldedShips(1)).toHaveLength(0);
+    expect(window.location.hash).toBe('');
+  });
+
+  test('loads another battle link opened in the same tab', () => {
+    init();
+    window.history.replaceState(null, '', `/${SHARED_HASH}`);
+    window.dispatchEvent(new Event('hashchange'));
+
+    expect(fieldedShips(0)[0].quantity).toBe(3);
+    const [defender] = state.fleets;
+    window.dispatchEvent(new Event('hashchange'));
+    expect(state.fleets[0]).toBe(defender);
+  });
+
   test('updates the URL as ships are entered', () => {
     init();
-    expect(window.location.search).toBe('');
+    expect(window.location.hash).toBe('');
 
-    const attackerSelector = document.querySelectorAll<HTMLSelectElement>(
-      'calc-fleet .ship-selector'
-    )[1];
-    attackerSelector.value = 'cruiser';
-    attackerSelector.dispatchEvent(new Event('change'));
-    const oneCruiser = window.location.search;
-    expect(oneCruiser).toBe(`?${encodeBattleQuery(state.fleets)}`);
+    const attacker = document.querySelectorAll('calc-fleet')[1];
+    const faction = attacker.querySelector(
+      '.faction-select'
+    ) as HTMLSelectElement;
+    faction.value = 'terran';
+    faction.dispatchEvent(new Event('change'));
+    const cruiser = attacker.querySelectorAll('calc-ship-blueprint')[1];
+    cruiser.querySelector<HTMLButtonElement>('.selector-inc')!.click();
+    const oneCruiser = window.location.hash;
+    expect(oneCruiser).toBe(encodeBattleHash(state.fleets));
 
-    updateShipType(state.fleets[1].id, state.fleets[1].shipTypes[0].id, {
+    updateShipType(state.fleets[1].id, state.fleets[1].shipTypes[1].id, {
       quantity: 2,
     });
-    expect(window.location.search).not.toBe(oneCruiser);
+    expect(window.location.hash).not.toBe(oneCruiser);
+    expect(parseBattleHash(window.location.hash)![1].shipTypes).toHaveLength(1);
     expect(
-      parseBattleQuery(window.location.search)![1].shipTypes[0]
+      parseBattleHash(window.location.hash)![1].shipTypes[0]
     ).toMatchObject({ type: ShipType.Cruiser, quantity: 2 });
 
     resetFleets();
-    expect(window.location.search).toBe('');
-  });
-
-  test('rewrites an older link to the short form after loading it', () => {
-    window.history.replaceState(null, '', '/?v=3&a.cruiser=1&junk=x');
-    init();
-
-    expect(state.fleets[1].shipTypes[0].type).toBe(ShipType.Cruiser);
-    expect(window.location.search).toStartWith('?b=4');
-    expect(window.location.search).toBe(`?${encodeBattleQuery(state.fleets)}`);
+    expect(window.location.hash).toBe('');
   });
 });

@@ -11,11 +11,10 @@ import orbitalBlueprintImage from '../../../assets/ship-blueprints/blueprint_orb
 import { ShipType } from '@calc/ship';
 import type { FactionId } from '@ui/fleet-metadata';
 import {
-  findBlueprintPartUse,
-  removeShipType,
+  addOrSwapShipPreset,
   replaceBlueprintPart,
-  resetShipBlueprint,
   setBlueprintMuonSource,
+  shipBlueprintsEqual,
   updateShipType,
   type ShipTypeConfig,
 } from '@ui/state';
@@ -25,19 +24,19 @@ import {
   createStartingBlueprint,
   isBlueprintSlotBlocked,
   isBlueprintShipType,
-  isDiscoveryPart,
   PART_BY_ID,
-  partAllowedInSlot,
-  partBuckets,
+  partGroups,
   type BlueprintShipType,
   type ShipPart,
 } from '@ui/ship-parts';
 import {
   matchShipPreset,
+  presetKeysForType,
   SHIP_NAMES,
-  SHIP_QUANTITY_LIMITS,
+  MAX_SHIP_QUANTITY,
 } from '@ui/ship-presets';
 import type { SelectorElement } from '../selector';
+import { preloadImages } from '@ui/preload-images';
 
 const BLUEPRINT_IMAGES: Record<BlueprintShipType, string> = {
   [ShipType.Interceptor]: interceptorBlueprintImage,
@@ -46,56 +45,25 @@ const BLUEPRINT_IMAGES: Record<BlueprintShipType, string> = {
   [ShipType.Starbase]: starbaseBlueprintImage,
   [ShipType.Orbital]: orbitalBlueprintImage,
 };
+preloadImages(Object.values(BLUEPRINT_IMAGES));
+preloadImages(Array.from(PART_BY_ID.values(), (part) => part.image));
 
-const RECENT_PARTS_STORAGE_KEY = 'luminary:recent-ship-parts';
-const RECENT_PARTS_LIMIT = 3;
+// Focusing the search on a touch screen would cover the parts with a keyboard.
+const KEYBOARD_QUERY = '(hover: hover) and (pointer: fine)';
 
 function formatSignedStat(value: number, sign: '+' | '−'): string {
   return value === 0 ? '0' : `${sign}${value}`;
 }
 
-function recentPartsStorageKey(fleetId: string): string {
-  return `${RECENT_PARTS_STORAGE_KEY}:${fleetId}`;
-}
-
-function recentPartIds(fleetId: string): string[] {
-  try {
-    const stored = window.sessionStorage.getItem(
-      recentPartsStorageKey(fleetId)
-    );
-    if (!stored) return [];
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [];
-    return Array.from(
-      new Set(
-        parsed.filter(
-          (partId): partId is string =>
-            typeof partId === 'string' &&
-            Boolean(PART_BY_ID.get(partId)) &&
-            !PART_BY_ID.get(partId)?.external &&
-            !isDiscoveryPart(partId)
-        )
-      )
-    ).slice(0, RECENT_PARTS_LIMIT);
-  } catch {
-    return [];
-  }
-}
-
-function rememberRecentPart(fleetId: string, partId: string) {
-  if (isDiscoveryPart(partId)) return;
-  const partIds = [
-    partId,
-    ...recentPartIds(fleetId).filter((recentPartId) => recentPartId !== partId),
-  ].slice(0, RECENT_PARTS_LIMIT);
-  try {
-    window.sessionStorage.setItem(
-      recentPartsStorageKey(fleetId),
-      JSON.stringify(partIds)
-    );
-  } catch {
-    // A blocked storage API should not prevent editing the blueprint.
-  }
+function partSearchText(entry: ShipPart, groupLabel: string): string {
+  return [
+    entry.name,
+    groupLabel,
+    entry.cannons ? 'cannon' : '',
+    entry.missiles ? 'missile' : '',
+  ]
+    .join(' ')
+    .toLowerCase();
 }
 
 export class ShipBlueprintElement extends HTMLElement {
@@ -112,42 +80,32 @@ export class ShipBlueprintElement extends HTMLElement {
 
     this.shipName =
       SHIP_NAMES[matchShipPreset(this.shipType.type, this.shipType.config)];
-    const remove = this.querySelector('.remove-btn') as HTMLButtonElement;
-    remove.setAttribute('aria-label', `Remove ${this.shipName}`);
-    remove.addEventListener('click', () => {
-      removeShipType(this.fleetId, this.shipType.id);
-      this.dispatchEvent(new Event('ship-removed', { bubbles: true }));
-      this.remove();
-    });
+    this.querySelector('.ship-name')!.textContent = this.shipName;
 
     const quantity = this.querySelector('calc-selector') as SelectorElement;
     quantity.label = `${this.shipName} quantity`;
-    quantity.min = 1;
-    quantity.max = SHIP_QUANTITY_LIMITS[this.shipType.type];
+    quantity.min = 0;
+    quantity.max = MAX_SHIP_QUANTITY;
     quantity.value = this.shipType.quantity;
     quantity.addEventListener('change', () => {
       updateShipType(this.fleetId, this.shipType.id, {
         quantity: quantity.value,
       });
+      this.renderFielded();
     });
+    this.renderFielded();
 
-    const clear = this.querySelector(
-      '.clear-blueprint-btn'
-    ) as HTMLButtonElement;
-    clear.setAttribute(
-      'aria-label',
-      `Reset ${this.shipName} to starting parts`
-    );
-    clear.addEventListener('click', () => {
-      if (!resetShipBlueprint(this.fleetId, this.shipType.id)) return;
-      this.clearSelectedSlot();
-      this.renderEditor();
-    });
     this.querySelector('.remove-part-btn')?.addEventListener('click', () =>
       this.removeSelectedPart()
     );
+    this.bindReset();
+    this.bindExtraSlot();
     this.bindDialog();
     this.renderEditor();
+  }
+
+  private renderFielded() {
+    this.classList.toggle('ship--unfielded', this.shipType.quantity === 0);
   }
 
   private get blueprintType(): BlueprintShipType {
@@ -161,25 +119,34 @@ export class ShipBlueprintElement extends HTMLElement {
       return;
     }
     editor.hidden = false;
-    this.renderClearButton();
     this.renderCanvas();
-    this.renderExternalSection();
+    this.renderExtraSlot();
+    this.renderReset();
   }
 
-  private renderClearButton() {
-    const blueprint = this.shipType.blueprint!;
-    const startingBlueprint = createStartingBlueprint(
-      this.blueprintType,
-      this.factionId
+  private bindReset() {
+    const button = this.querySelector('.reset-parts-btn') as HTMLButtonElement;
+    button.setAttribute(
+      'aria-label',
+      `Reset ${this.shipName} to starting parts`
     );
-    const clear = this.querySelector(
-      '.clear-blueprint-btn'
-    ) as HTMLButtonElement;
-    clear.hidden =
-      blueprint.muonSource === startingBlueprint.muonSource &&
-      blueprint.slots.length === startingBlueprint.slots.length &&
-      blueprint.slots.every(
-        (partId, index) => partId === startingBlueprint.slots[index]
+    button.addEventListener('click', () => {
+      // Applying a ship's own preset restores its parts and keeps its count.
+      const [preset] = presetKeysForType(this.blueprintType);
+      addOrSwapShipPreset(this.fleetId, preset);
+      this.renderEditor();
+      // The button hides itself, so keep keyboard users on this ship.
+      this.querySelector<HTMLButtonElement>('.blueprint-slot')?.focus({
+        preventScroll: true,
+      });
+    });
+  }
+
+  private renderReset() {
+    (this.querySelector('.reset-parts-btn') as HTMLButtonElement).hidden =
+      shipBlueprintsEqual(
+        this.shipType.blueprint!,
+        createStartingBlueprint(this.blueprintType, this.factionId)
       );
   }
 
@@ -199,8 +166,7 @@ export class ShipBlueprintElement extends HTMLElement {
     ) as HTMLImageElement;
     background.src = BLUEPRINT_IMAGES[this.blueprintType];
     background.alt = `${this.shipName} blueprint layout`;
-    background.loading = 'lazy';
-    background.decoding = 'async';
+    background.decoding = 'sync';
     this.renderBlueprintReadouts();
 
     const slots = this.querySelector('.blueprint-slots') as HTMLElement;
@@ -247,8 +213,7 @@ export class ShipBlueprintElement extends HTMLElement {
         image.alt = '';
         image.width = 128;
         image.height = 128;
-        image.loading = 'lazy';
-        image.decoding = 'async';
+        image.decoding = 'sync';
         button.appendChild(image);
       }
       button.addEventListener('click', () => {
@@ -282,60 +247,35 @@ export class ShipBlueprintElement extends HTMLElement {
     ];
   }
 
-  private renderExternalSection() {
-    const blueprint = this.shipType.blueprint!;
-    const readout = calculateBlueprint(
-      this.blueprintType,
-      blueprint,
-      this.factionId
-    );
-
-    const muon = this.querySelector('.muon-checkbox') as HTMLInputElement;
-    const muonPart = PART_BY_ID.get('mus')!;
-    const muonUse = findBlueprintPartUse(this.fleetId, 'mus', {
-      shipId: this.shipType.id,
-      slot: 'muon',
+  // Lists the parts that don't use a slot, of which Muon Source is the only one.
+  private bindExtraSlot() {
+    const select = this.querySelector(
+      '.extra-slot select'
+    ) as HTMLSelectElement;
+    select.setAttribute('aria-label', `${this.shipName} extra upgrade`);
+    const option = document.createElement('option');
+    option.value = 'mus';
+    option.textContent = PART_BY_ID.get('mus')!.name;
+    select.appendChild(option);
+    select.addEventListener('change', () => {
+      setBlueprintMuonSource(
+        this.fleetId,
+        this.shipType.id,
+        select.value === 'mus'
+      );
+      this.renderEditor();
     });
-    muon.checked = blueprint.muonSource;
-    muon.disabled = Boolean(muonUse && !blueprint.muonSource);
-    const unavailableReason = muonUse
-      ? 'Muon Source is installed on another ship'
-      : '';
-    muon.title = unavailableReason;
-    const muonControl = this.querySelector('.muon-control') as HTMLElement;
-    muonControl.title = unavailableReason;
-    muon.onchange = () => {
-      if (
-        !setBlueprintMuonSource(this.fleetId, this.shipType.id, muon.checked)
-      ) {
-        muon.checked = blueprint.muonSource;
-      }
-      this.refreshFleetMuonControls();
-      this.renderBlueprintReadouts();
-      this.renderClearButton();
-    };
-    const muonImage = this.querySelector('.muon-image') as HTMLImageElement;
-    muonImage.src = muonPart.image;
-    muonImage.width = 128;
-    muonImage.height = 128;
-    muonImage.loading = 'lazy';
-    muonImage.decoding = 'async';
-
-    const driveWarning = this.querySelector('.drive-warning') as HTMLElement;
-    const stationary =
-      this.blueprintType === ShipType.Starbase ||
-      this.blueprintType === ShipType.Orbital;
-    driveWarning.hidden = stationary || readout.hasDrive;
   }
 
-  private refreshFleetMuonControls() {
-    document
-      .querySelectorAll<ShipBlueprintElement>('calc-ship-blueprint')
-      .forEach((blueprint) => {
-        if (blueprint.fleetId === this.fleetId) {
-          blueprint.renderExternalSection();
-        }
-      });
+  private renderExtraSlot() {
+    const slot = this.querySelector('.extra-slot') as HTMLElement;
+    const installed = this.shipType.blueprint!.muonSource;
+    slot.classList.toggle('installed', installed);
+    slot.title = installed ? 'Muon Source' : 'Add an extra upgrade';
+    slot.querySelector('select')!.value = installed ? 'mus' : '';
+    const image = slot.querySelector('img') as HTMLImageElement;
+    image.hidden = !installed;
+    if (installed) image.src = PART_BY_ID.get('mus')!.image;
   }
 
   private renderBlueprintReadouts() {
@@ -438,7 +378,6 @@ export class ShipBlueprintElement extends HTMLElement {
         partId
       )
     ) {
-      rememberRecentPart(this.fleetId, partId);
       this.closeDialog();
       this.renderEditor();
       this.focusSlot(editedSlot);
@@ -459,16 +398,15 @@ export class ShipBlueprintElement extends HTMLElement {
     const title = this.querySelector('.part-dialog-title') as HTMLElement;
     title.textContent = partName ? `Replace ${partName}` : 'Fill empty slot';
     const remove = this.querySelector('.remove-part-btn') as HTMLButtonElement;
-    const canRemove = this.canRemoveSelectedPart();
-    remove.hidden = !canRemove;
-    remove.textContent = canRemove && partName ? `Remove ${partName}` : '';
+    remove.hidden = !this.canRemoveSelectedPart();
+    remove.setAttribute('aria-label', `Remove ${partName}`);
     const search = this.querySelector('.part-search') as HTMLInputElement;
     search.value = '';
-    this.renderPartBuckets();
+    this.renderPartGroups();
     const dialog = this.querySelector('.part-dialog') as HTMLDialogElement;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    search.focus();
+    if (window.matchMedia(KEYBOARD_QUERY).matches) search.focus();
   }
 
   private closeDialog() {
@@ -489,149 +427,68 @@ export class ShipBlueprintElement extends HTMLElement {
     return selectedSlot;
   }
 
-  private renderPartBuckets() {
-    const target = this.querySelector('.part-buckets') as HTMLElement;
-    target.innerHTML = '';
-    const recentParts = recentPartIds(this.fleetId)
-      .map((partId) => PART_BY_ID.get(partId))
-      .filter((entry): entry is ShipPart => Boolean(entry))
-      .filter((entry) => partAllowedInSlot(this.blueprintType, entry));
-    if (recentParts.length > 0) {
-      target.appendChild(
-        this.partBucket('recently-used', 'Recently used', recentParts, true)
-      );
-    }
-    partBuckets(this.blueprintType).forEach((bucket) => {
-      target.appendChild(
-        this.partBucket(
-          bucket.id,
-          bucket.label,
-          bucket.parts,
-          false,
-          bucket.description
-        )
-      );
-    });
+  private renderPartGroups() {
+    const target = this.querySelector('.part-groups') as HTMLElement;
+    target.replaceChildren(
+      ...partGroups(this.blueprintType).map(({ label, parts }) => {
+        const section = document.createElement('section');
+        section.className = 'part-group';
+        const heading = document.createElement('h4');
+        heading.className = 'ui-eyebrow';
+        heading.textContent = label;
+        const grid = document.createElement('div');
+        grid.className = 'part-grid';
+        grid.append(...parts.map((entry) => this.partButton(entry, label)));
+        section.append(heading, grid);
+        return section;
+      })
+    );
+    this.querySelector('.part-dialog-body')!.scrollTop = 0;
     this.filterParts('');
   }
 
-  private partBucket(
-    id: string,
-    label: string,
-    parts: readonly ShipPart[],
-    open = false,
-    description?: string
-  ): HTMLDetailsElement {
-    const section = document.createElement('details');
-    section.className = 'part-bucket';
-    section.dataset.bucket = id;
-    section.open = open;
-    const summary = document.createElement('summary');
-    summary.className = 'ui-disclosure-summary';
-    const headingCopy = document.createElement('span');
-    headingCopy.className = 'part-bucket-heading';
-    const heading = document.createElement('h4');
-    heading.textContent = label;
-    headingCopy.appendChild(heading);
-    if (description) {
-      const supportingCopy = document.createElement('span');
-      supportingCopy.className = 'part-bucket-description';
-      supportingCopy.textContent = description;
-      headingCopy.appendChild(supportingCopy);
-    }
-    summary.appendChild(headingCopy);
-    section.appendChild(summary);
-    const grid = document.createElement('div');
-    grid.className = 'part-grid';
-    parts.forEach((entry) => grid.appendChild(this.partButton(entry)));
-    section.appendChild(grid);
-    section.addEventListener('toggle', () => {
-      if (section.open) this.loadVisiblePartImages(section);
-    });
-    return section;
-  }
-
-  private partButton(entry: ShipPart): HTMLButtonElement {
+  private partButton(entry: ShipPart, groupLabel: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'part-option';
-    button.classList.toggle('part-option-homebrew', entry.tier === 'homebrew');
     button.dataset.partId = entry.id;
-    button.dataset.partTier = entry.tier;
-    button.dataset.search = entry.name.toLowerCase();
-    const use =
-      this.selectedSlot !== null && isDiscoveryPart(entry.id)
-        ? findBlueprintPartUse(this.fleetId, entry.id, {
-            shipId: this.shipType.id,
-            slot: this.selectedSlot,
-          })
-        : undefined;
+    button.dataset.search = partSearchText(entry, groupLabel);
     const currentPartId =
       this.selectedSlot === null
         ? undefined
         : this.shipType.blueprint?.slots[this.selectedSlot];
     const alreadyInstalled = currentPartId === entry.id;
-    button.disabled = Boolean(use) || alreadyInstalled;
-    if (use) button.title = 'This discovery tile is already installed';
-    else if (alreadyInstalled) button.title = 'Already installed in this slot';
+    button.disabled = alreadyInstalled;
+    if (alreadyInstalled) button.title = 'Already installed in this slot';
 
+    // The artwork has the part's name printed on it.
     const image = document.createElement('img');
-    image.dataset.src = entry.image;
-    image.alt = '';
+    image.src = entry.image;
+    image.alt = entry.name;
     image.width = 128;
     image.height = 128;
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    const copy = document.createElement('span');
-    copy.className = 'part-option-copy';
-    const name = document.createElement('strong');
-    name.textContent = entry.name;
-    const tier = document.createElement('em');
-    tier.textContent = entry.tier === 'technology' ? 'Tech' : entry.tier;
-    copy.append(name, tier);
-    button.append(image, copy);
+    image.decoding = 'sync';
+    button.append(image);
     button.addEventListener('click', () => this.installSelectedPart(entry.id));
     return button;
   }
 
-  private loadVisiblePartImages(section: ParentNode) {
-    section
-      .querySelectorAll<HTMLImageElement>('img[data-src]')
-      .forEach((image) => {
-        if (image.closest<HTMLElement>('.part-option')?.hidden) return;
-        image.src = image.dataset.src!;
-        delete image.dataset.src;
-      });
-  }
-
   private filterParts(rawQuery: string) {
     const query = rawQuery.trim().toLowerCase();
-    let totalVisible = 0;
-    this.querySelectorAll<HTMLDetailsElement>('.part-bucket').forEach(
-      (section) => {
-        let sectionVisible = 0;
-        section
-          .querySelectorAll<HTMLElement>('.part-option')
-          .forEach((option) => {
-            const visible = !query || option.dataset.search?.includes(query);
-            option.hidden = !visible;
-            option.style.display = visible ? '' : 'none';
-            if (visible) sectionVisible++;
-          });
-        section.hidden = sectionVisible === 0;
-        totalVisible += sectionVisible;
-        if (query && !section.open) {
-          section.dataset.searchOpened = '';
-          section.open = true;
-        } else if (!query && 'searchOpened' in section.dataset) {
-          section.open = false;
-          delete section.dataset.searchOpened;
-        }
-        if (section.open) this.loadVisiblePartImages(section);
-      }
-    );
+    let anyVisible = false;
+    this.querySelectorAll<HTMLElement>('.part-group').forEach((section) => {
+      let groupVisible = false;
+      section
+        .querySelectorAll<HTMLElement>('.part-option')
+        .forEach((option) => {
+          option.hidden = !option.dataset.search!.includes(query);
+          if (!option.hidden) groupVisible = true;
+        });
+      section.hidden = !groupVisible;
+      if (groupVisible) anyVisible = true;
+    });
     const empty = this.querySelector('.part-search-empty') as HTMLElement;
-    empty.hidden = totalVisible > 0;
+    empty.hidden = anyVisible;
   }
 }
 

@@ -44,7 +44,10 @@ type PopulationBombardmentOptions = {
   populationOnDefenderShips?: Partial<Record<ShipType, number>>;
 };
 
-type SurvivorComposition = CombatOutcomeSummary['survivorDistribution'][number];
+type SurvivorComposition = Pick<
+  CombatOutcomeSummary['survivorDistribution'][number],
+  'probability' | 'lastFleetStanding' | 'survivors'
+>;
 
 type DamageDistribution = number[];
 

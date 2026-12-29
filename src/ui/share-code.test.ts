@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { ANCIENTS, FACTIONS, type FactionId } from './fleet-metadata';
 import {
-  FACTIONS,
-  PLAYER_FLEET_COLORS,
-  type FactionId,
-} from './fleet-metadata';
-import {
-  CODE_COLORS,
   CODE_FACTIONS,
   CODE_PARTS,
   CODE_PRESETS,
@@ -27,14 +22,12 @@ import {
 const BATTLE: CodedFleet[] = [
   {
     factionId: '',
-    colorId: undefined,
     antimatterSplitter: false,
     plannerType: 'optimal',
     ships: [{ preset: 'guardian-wa', quantity: 1 }],
   },
   {
     factionId: 'orion',
-    colorId: 'red',
     antimatterSplitter: true,
     plannerType: 'dps',
     ships: [
@@ -55,7 +48,7 @@ const BATTLE: CodedFleet[] = [
   },
 ];
 // A published link. If this changes, existing links break: add a new version.
-const BATTLE_CODE = 'QAaDxUJo8ABwA';
+const BATTLE_CODE = 'IACoDyQRo8AAcA';
 
 describe('battle code', () => {
   test('keeps published codes stable', () => {
@@ -105,20 +98,17 @@ describe('battle code', () => {
         'hul-iotexile-elc',
       ],
     };
-    for (const factionId of CODE_FACTIONS) {
+    for (const { id: factionId } of FACTIONS) {
       expect(starting(factionId)).toEqual(special[factionId] ?? standard);
     }
   });
 
-  test('can encode every preset, faction, color, and part', () => {
+  test('can encode every preset, faction, and part', () => {
     expect([...CODE_PRESETS].sort()).toEqual(
       (Object.keys(SHIP_NAMES) as ShipDropdownOption[]).sort()
     );
-    expect([...CODE_FACTIONS].sort()).toEqual(
-      FACTIONS.map((faction) => faction.id).sort()
-    );
-    expect([...CODE_COLORS].sort()).toEqual(
-      ['neutral' as const, ...PLAYER_FLEET_COLORS.map(({ id }) => id)].sort()
+    expect<string[]>([...CODE_FACTIONS].sort()).toEqual(
+      [ANCIENTS, ...FACTIONS.map((faction) => faction.id)].sort()
     );
     expect(CODE_PARTS.filter((part) => part !== null).sort()).toEqual(
       SHIP_PARTS.filter((part) => !part.external)

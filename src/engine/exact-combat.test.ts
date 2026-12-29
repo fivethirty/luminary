@@ -4,7 +4,8 @@ import { Fleet } from './fleet';
 import { DamageType } from 'src/constants';
 import { BattleModel } from './battle-state';
 import { WinProbabilitySolver } from './win-probability-solver';
-import { computeExactBattle, computeExactCombat } from './exact-combat';
+import { computeExactCombat } from './exact-combat';
+import type { SolverCaps } from './win-probability-solver';
 import { buildShips, MATCHUPS } from '../../scripts/matchups';
 
 describe('solveOutcome', () => {
@@ -94,7 +95,13 @@ describe('solveOutcome', () => {
   });
 });
 
-describe('computeExactBattle', () => {
+const computeExactBattle = (
+  defender: Fleet,
+  attacker: Fleet,
+  caps?: SolverCaps
+) => computeExactCombat([defender, attacker], caps);
+
+describe('two-fleet computeExactCombat', () => {
   test('an optimal-planner fleet is solved in optimal mode', () => {
     const matchup = MATCHUPS.find((m) => m.name.startsWith('HET: fast weak'))!;
     const dps = computeExactBattle(

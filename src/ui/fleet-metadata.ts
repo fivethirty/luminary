@@ -3,67 +3,22 @@ import { isNpcComposition } from '@ui/fleet-rules';
 
 export const MAX_FLEETS = 7;
 
-// Physical player colors, each with a dark tint that is safe behind text.
+// Fleet colors by battle position: Tokyo Night colors chosen to be easy to
+// tell apart. Headers put near-black text on the color itself, so keep every
+// one light enough to read it.
 const FLEET_COLORS = [
-  {
-    id: 'red',
-    label: 'Red',
-    color: '#b91f2c',
-    soft: '#3f171c',
-  },
-  {
-    id: 'yellow',
-    label: 'Yellow',
-    color: '#d9ae32',
-    soft: '#3f3214',
-  },
-  {
-    id: 'green',
-    label: 'Green',
-    color: '#2f8f4e',
-    soft: '#173822',
-  },
-  {
-    id: 'blue',
-    label: 'Blue',
-    color: '#2f6fb7',
-    soft: '#172c47',
-  },
-  {
-    id: 'white',
-    label: 'White',
-    color: '#f2efe3',
-    soft: '#3d3a31',
-  },
-  {
-    id: 'black',
-    label: 'Black',
-    color: '#575a61',
-    soft: '#181a20',
-  },
-  {
-    id: 'neutral',
-    label: 'Neutral',
-    color: '#a87845',
-    soft: '#342414',
-  },
+  { color: '#ff9e64' }, // orange
+  { color: '#6183bb' }, // blue
+  { color: '#9ece6a' }, // green
+  { color: '#f7768e' }, // red
+  { color: '#b4f9f8' }, // pale aqua
+  { color: '#bb9af7' }, // purple
+  { color: '#2ac3de' }, // cyan
 ] as const;
 
-export type FleetColorId = (typeof FLEET_COLORS)[number]['id'];
-
-export const PLAYER_FLEET_COLORS = FLEET_COLORS.filter(
-  (color) => color.id !== 'neutral'
-);
-
-const DEFAULT_FLEET_COLOR_IDS: FleetColorId[] = [
-  'neutral',
-  'blue',
-  'green',
-  'red',
-  'yellow',
-  'white',
-  'black',
-];
+export function fleetColor(index: number) {
+  return FLEET_COLORS[index % FLEET_COLORS.length];
+}
 
 export const FACTIONS = [
   { id: '', label: 'No faction' },
@@ -82,33 +37,15 @@ export const FACTIONS = [
 
 export type FactionId = (typeof FACTIONS)[number]['id'];
 
-export function fleetColor(colorId: FleetColorId | undefined, index = 0) {
-  return (
-    FLEET_COLORS.find((color) => color.id === colorId) ??
-    FLEET_COLORS[index % FLEET_COLORS.length]
-  );
-}
+// The defender may be the game's own ships instead of a player's species.
+export const ANCIENTS = 'ancients';
 
-export function defaultFleetColorId(index: number): FleetColorId {
-  return DEFAULT_FLEET_COLOR_IDS[index % DEFAULT_FLEET_COLOR_IDS.length];
-}
-
-export function isFleetColorId(value: string): value is FleetColorId {
-  return FLEET_COLORS.some((color) => color.id === value);
-}
-
-export function isFactionId(value: string): value is FactionId {
-  return FACTIONS.some((faction) => faction.id === value);
-}
-
-export function factionLabel(factionId: FactionId | undefined): string | null {
+function factionLabel(factionId: FactionId | undefined): string | null {
   if (!factionId) return null;
   return FACTIONS.find((faction) => faction.id === factionId)?.label ?? null;
 }
 
-export function factionShortLabel(
-  factionId: FactionId | undefined
-): string | null {
+function factionShortLabel(factionId: FactionId | undefined): string | null {
   if (!factionId) return null;
   const faction = FACTIONS.find((candidate) => candidate.id === factionId);
   return faction && 'shortLabel' in faction ? faction.shortLabel : null;
@@ -124,7 +61,6 @@ export function fleetRoleName(index: number, fleetCount: number): string {
   return fleetCount === 2 ? 'Attacker' : `Attacker ${index}`;
 }
 
-/** The unqualified name for one fleet, before duplicate suffixes are added. */
 export function baseFleetName(
   fleet: FleetNameSource,
   index: number,
@@ -136,7 +72,6 @@ export function baseFleetName(
   return factionLabel(fleet.factionId) ?? fleetRoleName(index, fleetCount);
 }
 
-/** Derives stable, unique display names without mutating the fleet snapshot. */
 export function deriveFleetNames(fleets: readonly FleetNameSource[]): string[] {
   const baseNames = fleets.map((fleet, index) =>
     baseFleetName(fleet, index, fleets.length)
@@ -144,7 +79,6 @@ export function deriveFleetNames(fleets: readonly FleetNameSource[]): string[] {
   return makeNamesUnique(baseNames);
 }
 
-/** Derives compact, unique labels for space-constrained fleet summaries. */
 export function deriveShortFleetNames(
   fleets: readonly FleetNameSource[]
 ): string[] {

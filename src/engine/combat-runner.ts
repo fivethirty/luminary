@@ -64,7 +64,7 @@ export const DEFAULT_CALIBRATION: SolverCalibration = {
 };
 
 // Why the optimal tier ran or did not, with the prediction it was based on.
-export type OptimalDecision = {
+type OptimalDecision = {
   attempted: boolean;
   // Predicted optimal solve time, or null when the preflight produced no
   // option estimate (the state bound alone exceeded its cutoff).
@@ -74,7 +74,7 @@ export type OptimalDecision = {
   reason: string;
 };
 
-export type CombatRunDiagnostics = {
+type CombatRunDiagnostics = {
   deadlineMillis: number;
   elapsedMillis: number;
   preflight: {
@@ -154,8 +154,7 @@ function blend(current: number, sample: number): number {
   return current + CALIBRATION_BLEND * (sample - current);
 }
 
-// Sets the device factor from a reference probe measurement.
-export function calibrateDevice(
+function calibrateDevice(
   calibration: SolverCalibration,
   probeMillis: number
 ): SolverCalibration {
@@ -170,8 +169,7 @@ export function calibrateDevice(
   };
 }
 
-// Folds a finished optimal attempt into the learned rate.
-export function observeOptimalAttempt(
+function observeOptimalAttempt(
   calibration: SolverCalibration,
   attempt: CombatAttempt,
   estimatedOptions: number | null
@@ -207,7 +205,7 @@ export function observeOptimalAttempt(
 
 // Predicts the optimal solve from the preflight estimate and decides whether
 // it fits the exact budget left after the DPS solve.
-export function decideOptimalAttempt(
+function decideOptimalAttempt(
   preflight: ExactPlannerPreflight,
   calibration: SolverCalibration,
   remainingMillis: number

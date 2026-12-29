@@ -1,17 +1,22 @@
 <div class="results-container">
   <div class="results-card ui-card">
     <div class="results-body" aria-live="polite">
-      <div id="odds-strip" class="odds-strip"></div>
-      <div id="results-bars" class="results-bars"></div>
-      <p class="results-time"></p>
+      <div class="odds-bar" aria-hidden="true"></div>
+      <ul class="odds-list"></ul>
+      <p class="fallback-note" hidden></p>
     </div>
 
     <div id="survivors-section" class="survivors-section">
       <div class="panel-heading">
         <h3>Average survivors</h3>
-        <span>Among wins only</span>
       </div>
       <div id="survivors-grid" class="survivors-grid"></div>
+    </div>
+
+    <div class="results-actions">
+      <button class="copy-summary-btn ui-button" type="button">
+        Copy Summary
+      </button>
     </div>
 
     <details class="detailed-outcomes">
@@ -61,7 +66,7 @@
                   <span>Sector population</span>
                   <select
                     id="sector-population"
-                    class="ui-select sector-population-select"
+                    class="ui-select"
                     aria-label="Sector population"
                   ></select>
                 </label>
@@ -94,14 +99,5 @@
         </div>
       </div>
     </details>
-
-    <div class="results-actions">
-      <button class="copy-link-btn ui-button ui-button--accent" type="button">
-        Copy link
-      </button>
-      <button class="copy-chat-btn ui-button" type="button">
-        Copy for chat
-      </button>
-    </div>
   </div>
 </div>

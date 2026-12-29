@@ -1,6 +1,6 @@
 // Offline support for table play: after the first visit the calculator works
 // with no signal. The app shell (a navigation to any URL — battle state lives
-// in the query string) is served network-first with a cached fallback; hashed
+// in the hash) is served network-first with a cached fallback; hashed
 // build assets are covered by a content-versioned precache, so they're served
 // cache-first.
 const CACHE_NAME = 'luminary-__PRECACHE_VERSION__';

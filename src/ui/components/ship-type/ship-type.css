@@ -4,65 +4,19 @@ calc-ship-type {
   max-width: 100%;
 }
 
-.ship-type {
-  width: 100%;
-  min-width: 0;
-  margin: 0 0 var(--space-sm) 0;
-  padding: 0;
-  background: color-mix(
-    in srgb,
-    var(--color-bg-secondary) 88%,
-    var(--color-bg-primary)
-  );
-  border-top: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-
-.ship-type:last-of-type {
-  margin-bottom: 0;
-}
-
-.ship-type > header {
-  min-width: 0;
-  padding: var(--space-sm) var(--space-md);
-  background: color-mix(in srgb, var(--color-bg-tertiary) 72%, transparent);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-}
-
+/* The card itself is styled by ship-blueprint.css. The tile fills the same
+   space as the widest blueprint so every card is the same size. */
 .ship-tile {
   display: flex;
   justify-content: center;
-  padding: var(--space-sm) var(--space-md);
+  aspect-ratio: 1088 / 775;
 }
 
 .ship-tile-image {
-  display: block;
-  width: min(100%, 10rem);
-  height: auto;
+  height: 100%;
+  width: auto;
 }
 
-.ship-type-name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text-primary);
-  letter-spacing: 0.02em;
-}
-
-.quantity {
-  flex: 0 0 auto;
-  margin-left: auto;
-  margin-right: var(--space-sm);
-}
-
-@media (max-width: 48rem) {
-  .ship-type > header {
-    padding: var(--space-xs) var(--space-sm);
-  }
-}
-
-@media (max-width: 40rem) {
-  .quantity {
-    margin-right: var(--space-xs);
-  }
+.version-select {
+  width: 100%;
 }

@@ -90,8 +90,8 @@
 
   <body>
     <header class="main-header">
-      <h1>Luminary</h1>
-      <nav>
+      <h1><a href="/">Luminary</a></h1>
+      <nav aria-label="Main">
         <a href="/" class="nav-link active">Home</a>
         <a href="/about" class="nav-link">About</a>
       </nav>
@@ -102,20 +102,18 @@
         <section class="fleets-section">
           <div class="section-header">
             <h2>Fleets</h2>
+            <button id="clear-all-btn" class="ui-button" type="button">
+              Reset
+            </button>
           </div>
           <div id="fleets"></div>
-          <div class="add-fleet-row">
-            <button id="add-fleet-btn" class="ui-button" type="button">
-              + Fleet
-            </button>
-            <button
-              id="clear-all-btn"
-              class="ui-button ui-button--danger"
-              type="button"
-            >
-              Clear setup
-            </button>
-          </div>
+          <button
+            id="add-fleet-btn"
+            class="add-fleet ui-add-slot"
+            type="button"
+          >
+            + Fleet
+          </button>
         </section>
 
         <section class="results-section">
@@ -144,34 +142,26 @@
         </p>
         <h3>Battles</h3>
         <p>
-          Luminary supports a defender and up to six attacking fleets. In a
-          battle with multiple attackers, combat starts at the bottom of the
-          fleet list. The winner continues upward to face the next fleet,
-          carrying any damage from the previous engagement. List attackers in
-          the order they entered the sector: in each engagement the upper fleet
-          is the defender and wins initiative ties.
+          Add a defender and up to six attackers in the order they entered the
+          sector. Fights start at the bottom of the list. The winner moves up to
+          face the next fleet keeping any damage. The upper fleet defends and
+          wins initiative ties.
         </p>
         <p>
-          Whenever possible, Luminary calculates every dice outcome to produce
-          exact, deterministic odds. Battles that are too complex to solve
-          within the interactive limit automatically fall back to a 5,000-run
-          Monte Carlo simulation. The method used is shown with the results.
+          Odds are exact when possible. If a battle is too complex, Luminary
+          falls back to a 5,000 run Monte Carlo simulation.
         </p>
-        <h3>Damage Planning</h3>
+        <h3>Damage Allocation</h3>
         <p>
-          <strong>Optimal</strong> targeting evaluates legal damage assignments
-          for both sides and chooses the assignments that give each fleet its
-          best chance of winning. <strong>Max DPS removal</strong> instead
-          prioritizes taking enemy damage output off the board.
-          <strong>NPC</strong>
-          applies the official NPC targeting priorities to any fleet. Ancient,
-          Guardian, and GCDS fleets always use those NPC rules.
+          <strong>Optimal</strong> gives each fleet its best chance of winning.
+          <strong>Max DPS removal</strong> destroys the most enemy firepower
+          first. <strong>NPC</strong> follows the official rules for NPC ships,
+          and the Ancients always use it.
         </p>
-        <h3>Sharing and Table Play</h3>
+        <h3>Sharing</h3>
         <p>
-          Every setup is saved in the page URL, so you can copy a link or a
-          chat-ready results summary. Your latest setup is also kept in this
-          browser, and the calculator works offline after its first load.
+          The URL encodes `your battle, so copy it to share. After the first
+          visit, Luminary works offline.
         </p>
         <h3>Bugs</h3>
         <p>
@@ -185,20 +175,5 @@
         </p>
       </div>
     </main>
-
-    <button
-      id="live-bar"
-      class="live-bar"
-      type="button"
-      aria-live="polite"
-      aria-atomic="true"
-      hidden
-    >
-      <span class="live-bar-row">
-        <span class="live-label ui-label">Live odds</span>
-        <span class="live-verdict"></span>
-      </span>
-      <span class="live-odds"></span>
-    </button>
   </body>
 </html>
