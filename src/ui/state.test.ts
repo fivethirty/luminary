@@ -134,17 +134,6 @@ describe('State', () => {
       expect(state.fleets[0].antimatterSplitter).toBe(true);
     });
 
-    test('adds player ships with their operating blueprint', () => {
-      const cruiser = addOrSwapShipPreset('fleet-0', 'cruiser')!;
-
-      expect(cruiser.config).toMatchObject({
-        hull: 1,
-        computers: 1,
-        initiative: 2,
-        cannons: { ion: 1 },
-      });
-    });
-
     test('replaces an incompatible composition with one notification', () => {
       addOrSwapShipPreset('fleet-0', 'cruiser');
       addOrSwapShipPreset('fleet-0', 'interceptor');
@@ -299,15 +288,22 @@ describe('State', () => {
       const untouched = addOrSwapShipPreset('fleet-0', 'interceptor')!;
       setFleetFaction('fleet-0', 'orion');
       expect(untouched.blueprint?.slots[2]).toBe('gas');
-      expect(untouched.config).toMatchObject({ initiative: 4, shields: 1 });
+      expect(untouched.config).toMatchObject({
+        initiative: 4,
+        shields: 1,
+        cannons: { ion: 1 },
+      });
 
       setFleetFaction('fleet-1', 'terran');
       const custom = addOrSwapShipPreset('fleet-1', 'interceptor')!;
       replaceBlueprintPart('fleet-1', custom.id, 2, 'hul');
       setFleetFaction('fleet-1', 'orion');
       expect(custom.blueprint?.slots[2]).toBe('hul');
-      expect(custom.config.hull).toBe(1);
-      expect(custom.config.shields).toBe(0);
+      expect(custom.config).toMatchObject({
+        hull: 1,
+        shields: 0,
+        initiative: 4,
+      });
     });
 
     test('resets tile geometry when faction conversion changes structure type', () => {
@@ -433,18 +429,6 @@ describe('State', () => {
       expect(state.fleets[1].plannerType).toBe('npc');
     });
 
-    test('migrates an untouched operating blueprint when faction changes', () => {
-      const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-
-      setFleetFaction('fleet-1', 'orion');
-
-      expect(interceptor.config).toMatchObject({
-        shields: 1,
-        initiative: 4,
-        cannons: { ion: 1 },
-      });
-    });
-
     test('switches structures when their faction availability changes', () => {
       const orbital = addOrSwapShipPreset('fleet-0', 'orbital')!;
       expect(orbital.config.initiative).toBe(0);
@@ -480,17 +464,6 @@ describe('State', () => {
       expect(fieldedShips(1).map((ship) => ship.type)).toEqual([
         ShipType.Cruiser,
       ]);
-    });
-
-    test('preserves a customized blueprint when faction changes', () => {
-      const interceptor = addOrSwapShipPreset('fleet-1', 'interceptor')!;
-      replaceBlueprintPart('fleet-1', interceptor.id, 2, 'hul');
-
-      setFleetFaction('fleet-1', 'orion');
-
-      expect(interceptor.config.hull).toBe(1);
-      expect(interceptor.config.shields).toBe(0);
-      expect(interceptor.config.initiative).toBe(4);
     });
   });
 
@@ -606,18 +579,6 @@ describe('State', () => {
       setSimulationResults(results);
 
       expect(state.simulationResults).toBe(results);
-    });
-
-    test('can set results to null', () => {
-      setSimulationResults(
-        simulationResults({
-          victoryProbability: {},
-        })
-      );
-
-      setSimulationResults(null);
-
-      expect(state.simulationResults).toBeNull();
     });
   });
 

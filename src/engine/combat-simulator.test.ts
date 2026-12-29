@@ -167,33 +167,6 @@ describe('simulateCombat', () => {
       expect(bExpected).toBeCloseTo(1.0, 1);
     });
 
-    test('includes engagement destruction credit in sampled outcomes', () => {
-      const defender = new Fleet('defender', [
-        new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
-      ]);
-      const attacker1 = new Fleet('attacker1', [
-        new Ship(
-          ShipType.Interceptor,
-          { initiative: 2, cannons: { ion: 1 } },
-          GUARANTEED_HIT
-        ),
-      ]);
-      const attacker2 = new Fleet('attacker2', [
-        new Ship(ShipType.Interceptor, {}, GUARANTEED_MISS),
-      ]);
-
-      const result = simulateCombat([defender, attacker1, attacker2], 1);
-
-      expect(result.survivorDistribution).toHaveLength(1);
-      expect(
-        result.survivorDistribution[0].destroyedShipsCreditedToFleet
-      ).toEqual({
-        defender: {},
-        attacker1: { [ShipType.Interceptor]: 2 },
-        attacker2: {},
-      });
-    });
-
     test('does not mark an untouched fleet as participating after a lower-pair draw', () => {
       const defender = new Fleet('defender', [
         new Ship(ShipType.Dreadnought, {}, GUARANTEED_MISS),

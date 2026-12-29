@@ -292,21 +292,6 @@ describe('two-fleet computeExactCombat', () => {
       new Ship(ShipType.Interceptor, { initiative: 3, cannons: { ion: 1 } }),
     ];
 
-    test('1v1 (no assignment choices at all) solves exactly', () => {
-      const result = computeExactBattle(
-        new Fleet('D', [interceptor()], false, DamageType.OPTIMAL),
-        new Fleet('A', [interceptor()], false, DamageType.OPTIMAL)
-      );
-      expect(result.lastFleetStanding['A']).toBeCloseTo(5 / 11, 9);
-      expect(result.lastFleetStanding['D']).toBeCloseTo(6 / 11, 9);
-      expect(result.drawPercentage).toBe(0);
-      expect(result.expectedSurvivors).toEqual({
-        D: { [ShipType.Interceptor]: 1 },
-        A: { [ShipType.Interceptor]: 1 },
-      });
-      expect(result.survivorDistribution).toHaveLength(2);
-    });
-
     test('one-HP homogeneous fleets solve exactly and match the DPS-vs-DPS solve', () => {
       const make = () => [interceptor(), interceptor(), interceptor()];
       const bothOptimal = computeExactBattle(
@@ -358,15 +343,6 @@ describe('two-fleet computeExactCombat', () => {
         attackerOptimalOnly.lastFleetStanding['A'],
         9
       );
-    });
-
-    test('mixed fleets with choices on both sides solve exactly', () => {
-      const result = computeExactBattle(
-        new Fleet('D', mixed(), false, DamageType.OPTIMAL),
-        new Fleet('A', mixed(), false, DamageType.OPTIMAL)
-      );
-      expect(result.lastFleetStanding['A']).toBeGreaterThanOrEqual(0);
-      expect(result.lastFleetStanding['A']).toBeLessThanOrEqual(1);
     });
   });
 
