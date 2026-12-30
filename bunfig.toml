@@ -1,2 +1,0 @@
-[serve.static]
-plugins = ["./scripts/html-text-plugin.ts"]

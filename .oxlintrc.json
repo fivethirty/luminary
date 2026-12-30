@@ -4,7 +4,6 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
   "env": {
     "builtin": true,
     "browser": true
@@ -13,13 +12,23 @@
     {
       "files": ["src/engine/**"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"] }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"]
+          }
+        ]
       }
     },
     {
       "files": ["src/game/**"],
       "rules": {
-        "no-restricted-imports": ["error", { "patterns": ["@ui/*", "**/ui/**"] }]
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": ["@ui/*", "**/ui/**"]
+          }
+        ]
       }
     }
   ]

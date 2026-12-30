@@ -17,7 +17,6 @@ calc-selector {
   color: var(--color-text-primary);
 }
 
-/* Phones keep the full width, which is easier to tap. */
 @media (width > 40rem) {
   .selector .ui-icon-button {
     width: 1.75rem;

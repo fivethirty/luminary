@@ -1,5 +1,4 @@
-import html from './fleet.html' with { type: 'text' };
-import './fleet.css';
+import html from './fleet.html?raw';
 import '../ship-type';
 import '../ship-blueprint';
 import type { ShipTypeElement } from '../ship-type';

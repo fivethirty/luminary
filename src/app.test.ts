@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { build } from 'vite';
 import type { CodedFleet } from '@ui/share-code';
 import { battleLink } from '@ui/test-helpers';
 
@@ -16,8 +17,7 @@ let pageErrors: string[] = [];
 
 beforeAll(async () => {
   dist = await mkdtemp(join(tmpdir(), 'luminary-'));
-  await Bun.build({ entrypoints: ['src/index.html'], outdir: dist });
-  await Bun.build({ entrypoints: ['src/combat-worker.ts'], outdir: dist });
+  await build({ logLevel: 'error', build: { outDir: dist } });
   server = Bun.serve({
     port: 0,
     async fetch(request) {

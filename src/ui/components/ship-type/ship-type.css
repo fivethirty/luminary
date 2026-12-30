@@ -4,7 +4,6 @@ calc-ship-type {
   max-width: 100%;
 }
 
-/* The card is styled by ship-blueprint.css. */
 .ship-tile {
   display: flex;
   justify-content: center;

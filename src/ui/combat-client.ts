@@ -103,7 +103,7 @@ class EngineWorker {
       let worker: Worker;
       try {
         worker = this.worker ??= new Worker(
-          new URL('../combat-worker.js', import.meta.url),
+          new URL('../combat-worker.ts', import.meta.url),
           { type: 'module' }
         );
       } catch {

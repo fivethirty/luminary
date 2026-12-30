@@ -1,5 +1,4 @@
-import html from './results.html' with { type: 'text' };
-import './results.css';
+import html from './results.html?raw';
 import {
   setDetailedOutcomesExpanded,
   setSectorPopulation,

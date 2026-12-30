@@ -1,26 +1,26 @@
 {
   "name": "eclipse-battle-calculator",
   "version": "0.0.1",
+  "type": "module",
   "packageManager": "bun@1.5.0",
   "description": "Battle calculator for Eclipse: Second Dawn for the Galaxy",
   "scripts": {
-    "dev": "bun --hot src/index.html",
-    "build": "bun build ./src/*.html --outdir ./dist --minify && bun build ./src/combat-worker.ts --outfile ./dist/combat-worker.js --minify && cp src/favicons/apple-touch-icon.png src/favicons/web-app-manifest-192x192.png src/favicons/web-app-manifest-512x512.png src/_headers dist/ && bun run scripts/inline-css.ts",
+    "dev": "vite",
+    "build": "vite build",
     "test": "bun test",
-    "test:engine": "bun test src/engine",
-    "test:solver": "bun test src/engine/battle-rules.test.ts src/engine/battle-state.test.ts src/engine/dice-distribution.test.ts src/engine/win-probability-solver.test.ts src/engine/win-probability-solver.optimal.test.ts src/engine/win-probability-solver.minimax.test.ts src/engine/exact-combat.test.ts",
-    "benchmark:combat": "bun run scripts/benchmark-combat.ts",
-    "typecheck": "tsc --noEmit",
-    "lint": "oxlint src scripts",
-    "lint:fix": "oxlint src scripts --fix",
-    "format": "oxfmt src scripts",
-    "format:check": "oxfmt src scripts --check",
+    "benchmark": "bun run scripts/benchmark-combat.ts",
+    "typecheck": "tsc",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "check": "bun run typecheck && bun run lint && bun run format:check && bun test && bun run build"
   },
   "devDependencies": {
     "@types/bun": "1.5.0",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
