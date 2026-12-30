@@ -7,7 +7,7 @@ import { WinProbabilitySolver } from './win-probability-solver';
 import { computeExactCombat } from './exact-combat';
 import { outcomeProbabilities } from './test-helpers';
 import type { SolverCaps } from './win-probability-solver';
-import { buildShips, MATCHUPS } from '../../scripts/matchups';
+import { buildShips, MATCHUPS } from './matchups';
 
 function solved(fleets: Fleet[], caps?: SolverCaps) {
   const result = computeExactCombat(fleets, caps);

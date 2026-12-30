@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Ship, ShipType, type ShipConfig } from './ship';
 import { BattleModel } from './battle-state';
 import { WinProbabilitySolver } from './win-probability-solver';
-import { buildShips, MATCHUPS } from '../../scripts/matchups';
+import { buildShips, MATCHUPS } from './matchups';
 import { outcomeProbabilities } from './test-helpers';
 
 describe('WinProbabilitySolver (minimax assignments)', () => {
