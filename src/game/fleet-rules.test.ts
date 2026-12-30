@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { ShipType, type ShipType as ShipTypeValue } from '@calc/ship';
 import {
   areShipTypesCompatible,

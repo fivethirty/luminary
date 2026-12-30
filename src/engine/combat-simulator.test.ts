@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { simulateCombat } from './combat-simulator';
 import { Fleet } from './fleet';
 import { Ship, ShipType } from './ship';

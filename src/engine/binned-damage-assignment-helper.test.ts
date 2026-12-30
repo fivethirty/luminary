@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { Ship, ShipType, Shot } from './ship';
 import { DamageType, DICE_VALUES } from 'src/constants';
 import { BinnedDamageAssignmentHelper } from './binned-damage-assignment-helper';

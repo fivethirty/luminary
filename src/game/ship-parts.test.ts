@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { ShipType } from '@calc/ship';
 import {
   BLUEPRINT_LAYOUTS,

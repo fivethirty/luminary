@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { Ship, ShipType, Shot, WeaponDamage, WeaponType } from './ship';
 import { DICE_VALUES, GUARANTEED_HIT } from 'src/constants';
 

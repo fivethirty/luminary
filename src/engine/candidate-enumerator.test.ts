@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { Ship, ShipType, Shot } from './ship';
 import { enumerateCandidates } from './candidate-enumerator';
 import { DICE_VALUES } from 'src/constants';

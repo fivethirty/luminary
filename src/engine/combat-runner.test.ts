@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { DamageType } from 'src/constants';
 import type { CombatOutcomeSummary } from './combat-result';
 import { runCombat } from './combat-runner';

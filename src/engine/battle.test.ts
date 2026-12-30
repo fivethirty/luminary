@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { Battle, BattleOutcome, Phase } from './battle';
 import { Fleet } from './fleet';
 import { ShipType } from './ship';

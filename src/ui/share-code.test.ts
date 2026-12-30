@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { ANCIENTS, FACTIONS, type FactionId } from '@game/factions';
 import {
   CODE_FACTIONS,

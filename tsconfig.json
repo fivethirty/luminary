@@ -4,7 +4,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["bun", "vite/client"],
+    "types": ["node", "vite/client"],
     "paths": {
       "@ui/*": ["./src/ui/*"],
       "@game/*": ["./src/game/*"],

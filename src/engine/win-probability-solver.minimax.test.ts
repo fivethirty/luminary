@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { BattleModel } from './battle-state';
 import { Ship, ShipType } from './ship';
 import { WinProbabilitySolver } from './win-probability-solver';

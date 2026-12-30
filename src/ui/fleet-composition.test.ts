@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, test } from 'vitest';
 import { ShipType } from '@calc/ship';
 import { survivorsInFleetOrder } from './fleet-composition';
 
