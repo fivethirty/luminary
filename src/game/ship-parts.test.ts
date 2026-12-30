@@ -11,6 +11,12 @@ import {
 } from './ship-parts';
 
 describe('ship parts', () => {
+  test('every part has its own picture', () => {
+    const images = SHIP_PARTS.map((part) => part.image);
+    expect(images.every(Boolean)).toBe(true);
+    expect(new Set(images).size).toBe(SHIP_PARTS.length);
+  });
+
   test('keeps the official inventory counts and identifies homebrew variants', () => {
     expect(SHIP_PARTS.filter((part) => part.tier === 'standard')).toHaveLength(
       5
