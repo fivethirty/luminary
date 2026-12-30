@@ -1,5 +1,4 @@
 import html from './fleet.html?raw';
-import './fleet.css';
 import '../ship-type';
 import '../ship-blueprint';
 import type { ShipTypeElement } from '../ship-type';

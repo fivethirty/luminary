@@ -1,5 +1,4 @@
 import html from './selector.html?raw';
-import './selector.css';
 
 export class SelectorElement extends HTMLElement {
   private valueDiv!: HTMLDivElement;

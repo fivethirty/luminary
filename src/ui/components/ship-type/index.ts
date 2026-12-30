@@ -1,6 +1,4 @@
 import html from './ship-type.html?raw';
-import '../ship-blueprint/ship-blueprint.css';
-import './ship-type.css';
 import '../selector';
 
 import ancientTileImage from '../../../assets/ship-tiles/ai-anc.webp';

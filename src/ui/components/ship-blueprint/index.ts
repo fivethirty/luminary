@@ -1,5 +1,4 @@
 import html from './ship-blueprint.html?raw';
-import './ship-blueprint.css';
 import '../selector';
 
 import interceptorBlueprintImage from '../../../assets/ship-blueprints/blueprint_interceptor.webp';
