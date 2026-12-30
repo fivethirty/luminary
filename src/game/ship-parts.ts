@@ -1,52 +1,15 @@
 import { ShipType, type ShipConfig, type WeaponType } from '@calc/ship';
 import type { FactionId } from '@game/factions';
 
-import absorptionShieldImage from '../assets/ship-parts/absorption_shield.webp';
-import antimatterCannonImage from '../assets/ship-parts/antimatter_cannon.webp';
-import antimatterMissileImage from '../assets/ship-parts/antimatter_missile.webp';
-import axionComputerImage from '../assets/ship-parts/axion_computer.webp';
-import conformalDriveImage from '../assets/ship-parts/conformal_drive.webp';
-import conifoldFieldImage from '../assets/ship-parts/conifold_field.webp';
-import electronComputerImage from '../assets/ship-parts/electron_computer.webp';
-import fluxMissileImage from '../assets/ship-parts/flux_missile.webp';
-import fluxShieldImage from '../assets/ship-parts/flux_shield.webp';
-import fusionDriveImage from '../assets/ship-parts/fusion_drive.webp';
-import fusionSourceImage from '../assets/ship-parts/fusion_source.webp';
-import gaussShieldImage from '../assets/ship-parts/gauss_shield.webp';
-import gluonComputerImage from '../assets/ship-parts/gluon_computer.webp';
-import hullImage from '../assets/ship-parts/hull.webp';
-import hypergridSourceImage from '../assets/ship-parts/hypergrid_source.webp';
-import improvedHullImage from '../assets/ship-parts/improved_hull.webp';
-import improvedHullModImage from '../assets/ship-parts/improved_hull_mod.webp';
-import inversionShieldImage from '../assets/ship-parts/inversion_shield.webp';
-import ionCannonImage from '../assets/ship-parts/ion_cannon.webp';
-import ionDisruptorImage from '../assets/ship-parts/ion_disruptor.webp';
-import ionMissileImage from '../assets/ship-parts/ion_missile.webp';
-import ionTurretImage from '../assets/ship-parts/ion_turret.webp';
-import ionTurretExileImage from '../assets/ship-parts/ion_turret_exile.webp';
-import jumpDriveImage from '../assets/ship-parts/jump_drive.webp';
-import morphShieldImage from '../assets/ship-parts/morph_shield.webp';
-import muonSourceImage from '../assets/ship-parts/muon_source.webp';
-import nonlinearDriveImage from '../assets/ship-parts/nonlinear_drive.webp';
-import nuclearDriveImage from '../assets/ship-parts/nuclear_drive.webp';
-import nuclearSourceImage from '../assets/ship-parts/nuclear_source.webp';
-import phaseShieldImage from '../assets/ship-parts/phase_shield.webp';
-import phaseShieldModImage from '../assets/ship-parts/phase_shield_mod.webp';
-import plasmaCannonImage from '../assets/ship-parts/plasma_cannon.webp';
-import plasmaMissileImage from '../assets/ship-parts/plasma_missile.webp';
-import plasmaTurretImage from '../assets/ship-parts/plasma_turret.webp';
-import positronComputerImage from '../assets/ship-parts/positron_computer.webp';
-import riftCannonImage from '../assets/ship-parts/rift_cannon.webp';
-import riftConductorImage from '../assets/ship-parts/rift_conductor.webp';
-import sentientHullImage from '../assets/ship-parts/sentient_hull.webp';
-import shardHullImage from '../assets/ship-parts/shard_hull.webp';
-import solitonCannonImage from '../assets/ship-parts/soliton_cannon.webp';
-import solitonChargerImage from '../assets/ship-parts/soliton_charger.webp';
-import solitonMissileImage from '../assets/ship-parts/soliton_missile.webp';
-import tachyonDriveImage from '../assets/ship-parts/tachyon_drive.webp';
-import tachyonSourceImage from '../assets/ship-parts/tachyon_source.webp';
-import transitionDriveImage from '../assets/ship-parts/transition_drive.webp';
-import zeroPointSourceImage from '../assets/ship-parts/zero_point_source.webp';
+const PART_IMAGES = import.meta.glob<string>('../assets/ship-parts/*.webp', {
+  eager: true,
+  import: 'default',
+});
+
+function partImage(name: string): string {
+  const file = name.toLowerCase().replaceAll(' ', '_');
+  return PART_IMAGES[`../assets/ship-parts/${file}.webp`];
+}
 
 type PartTier =
   | 'standard'
@@ -79,189 +42,188 @@ export interface ShipPart {
 function part(
   id: string,
   name: string,
-  image: string,
   tier: PartTier,
-  stats: Omit<ShipPart, 'id' | 'name' | 'image' | 'tier'> = {}
+  stats: Partial<ShipPart> = {}
 ): ShipPart {
-  return { id, name, image, tier, ...stats };
+  return { id, name, image: partImage(name), tier, ...stats };
 }
 
 // Curated from AsyncEclipse/DiscordBot data/parts.json. Duplicate aliases are
 // intentionally excluded; community balance variants are isolated as homebrew.
 export const SHIP_PARTS: readonly ShipPart[] = [
-  part('ioc', 'Ion Cannon', ionCannonImage, 'standard', {
+  part('ioc', 'Ion Cannon', 'standard', {
     energyUse: 1,
     cannons: ['yellow'],
   }),
-  part('elc', 'Electron Computer', electronComputerImage, 'standard', {
+  part('elc', 'Electron Computer', 'standard', {
     computer: 1,
   }),
-  part('nud', 'Nuclear Drive', nuclearDriveImage, 'standard', {
+  part('nud', 'Nuclear Drive', 'standard', {
     movement: 1,
     initiative: 1,
     energyUse: 1,
     drive: true,
   }),
-  part('hul', 'Hull', hullImage, 'standard', { hull: 1 }),
-  part('nus', 'Nuclear Source', nuclearSourceImage, 'standard', {
+  part('hul', 'Hull', 'standard', { hull: 1 }),
+  part('nus', 'Nuclear Source', 'standard', {
     energySource: 3,
   }),
 
-  part('anc', 'Antimatter Cannon', antimatterCannonImage, 'technology', {
+  part('anc', 'Antimatter Cannon', 'technology', {
     energyUse: 4,
     cannons: ['red'],
   }),
-  part('plc', 'Plasma Cannon', plasmaCannonImage, 'technology', {
+  part('plc', 'Plasma Cannon', 'technology', {
     energyUse: 2,
     cannons: ['orange'],
   }),
-  part('rican', 'Rift Cannon', riftCannonImage, 'technology', {
+  part('rican', 'Rift Cannon', 'technology', {
     energyUse: 2,
     cannons: ['pink'],
   }),
-  part('socan', 'Soliton Cannon', solitonCannonImage, 'technology', {
+  part('socan', 'Soliton Cannon', 'technology', {
     energyUse: 3,
     cannons: ['blue'],
   }),
-  part('poc', 'Positron Computer', positronComputerImage, 'technology', {
+  part('poc', 'Positron Computer', 'technology', {
     computer: 2,
     energyUse: 1,
   }),
-  part('glc', 'Gluon Computer', gluonComputerImage, 'technology', {
+  part('glc', 'Gluon Computer', 'technology', {
     computer: 3,
     energyUse: 2,
   }),
-  part('fud', 'Fusion Drive', fusionDriveImage, 'technology', {
+  part('fud', 'Fusion Drive', 'technology', {
     movement: 2,
     initiative: 2,
     energyUse: 2,
     drive: true,
   }),
-  part('tad', 'Tachyon Drive', tachyonDriveImage, 'technology', {
+  part('tad', 'Tachyon Drive', 'technology', {
     movement: 3,
     initiative: 3,
     energyUse: 3,
     drive: true,
   }),
-  part('trd', 'Transition Drive', transitionDriveImage, 'technology', {
+  part('trd', 'Transition Drive', 'technology', {
     movement: 3,
     drive: true,
   }),
-  part('cof', 'Conifold Field', conifoldFieldImage, 'technology', {
+  part('cof', 'Conifold Field', 'technology', {
     hull: 3,
     energyUse: 2,
   }),
-  part('imh', 'Improved Hull', improvedHullImage, 'technology', { hull: 2 }),
-  part('seh', 'Sentient Hull', sentientHullImage, 'technology', {
+  part('imh', 'Improved Hull', 'technology', { hull: 2 }),
+  part('seh', 'Sentient Hull', 'technology', {
     hull: 1,
     computer: 1,
   }),
-  part('flm', 'Flux Missile', fluxMissileImage, 'technology', {
+  part('flm', 'Flux Missile', 'technology', {
     initiative: 1,
     missiles: ['yellow', 'yellow'],
   }),
-  part('plm', 'Plasma Missile', plasmaMissileImage, 'technology', {
+  part('plm', 'Plasma Missile', 'technology', {
     energyUse: 1,
     missiles: ['orange', 'orange'],
   }),
-  part('abs', 'Absorption Shield', absorptionShieldImage, 'technology', {
+  part('abs', 'Absorption Shield', 'technology', {
     shield: 1,
     energySource: 4,
   }),
-  part('gas', 'Gauss Shield', gaussShieldImage, 'technology', { shield: 1 }),
-  part('phs', 'Phase Shield', phaseShieldImage, 'technology', {
+  part('gas', 'Gauss Shield', 'technology', { shield: 1 }),
+  part('phs', 'Phase Shield', 'technology', {
     shield: 2,
     energyUse: 1,
   }),
-  part('fus', 'Fusion Source', fusionSourceImage, 'technology', {
+  part('fus', 'Fusion Source', 'technology', {
     energySource: 6,
   }),
-  part('tas', 'Tachyon Source', tachyonSourceImage, 'technology', {
+  part('tas', 'Tachyon Source', 'technology', {
     energySource: 9,
   }),
-  part('zes', 'Zero Point Source', zeroPointSourceImage, 'technology', {
+  part('zes', 'Zero Point Source', 'technology', {
     energySource: 12,
   }),
 
-  part('nod', 'Nonlinear Drive', nonlinearDriveImage, 'discovery', {
+  part('nod', 'Nonlinear Drive', 'discovery', {
     movement: 2,
     energySource: 2,
     drive: true,
   }),
-  part('axc', 'Axion Computer', axionComputerImage, 'discovery', {
+  part('axc', 'Axion Computer', 'discovery', {
     computer: 2,
     initiative: 1,
   }),
-  part('socha', 'Soliton Charger', solitonChargerImage, 'discovery', {
+  part('socha', 'Soliton Charger', 'discovery', {
     energyUse: 1,
     cannons: ['blue'],
   }),
-  part('iod', 'Ion Disruptor', ionDisruptorImage, 'discovery', {
+  part('iod', 'Ion Disruptor', 'discovery', {
     initiative: 3,
     cannons: ['yellow'],
   }),
-  part('cod', 'Conformal Drive', conformalDriveImage, 'discovery', {
+  part('cod', 'Conformal Drive', 'discovery', {
     movement: 4,
     initiative: 2,
     energyUse: 2,
     drive: true,
   }),
-  part('jud', 'Jump Drive', jumpDriveImage, 'discovery', {
+  part('jud', 'Jump Drive', 'discovery', {
     movement: 1,
     energyUse: 2,
     drive: true,
   }),
-  part('shh', 'Shard Hull', shardHullImage, 'discovery', { hull: 3 }),
-  part('mos', 'Morph Shield', morphShieldImage, 'discovery', {
+  part('shh', 'Shard Hull', 'discovery', { hull: 3 }),
+  part('mos', 'Morph Shield', 'discovery', {
     shield: 1,
     repair: 1,
     initiative: 1,
   }),
-  part('iot', 'Ion Turret', ionTurretImage, 'discovery', {
+  part('iot', 'Ion Turret', 'discovery', {
     cannons: ['yellow', 'yellow'],
   }),
-  part('anm', 'Antimatter Missile', antimatterMissileImage, 'discovery', {
+  part('anm', 'Antimatter Missile', 'discovery', {
     missiles: ['red'],
   }),
-  part('iom', 'Ion Missile', ionMissileImage, 'discovery', {
+  part('iom', 'Ion Missile', 'discovery', {
     missiles: ['yellow', 'yellow', 'yellow'],
   }),
-  part('som', 'Soliton Missile', solitonMissileImage, 'discovery', {
+  part('som', 'Soliton Missile', 'discovery', {
     initiative: 1,
     missiles: ['blue'],
   }),
-  part('ricon', 'Rift Conductor', riftConductorImage, 'discovery', {
+  part('ricon', 'Rift Conductor', 'discovery', {
     energyUse: 1,
     hull: 1,
     cannons: ['pink'],
   }),
-  part('fls', 'Flux Shield', fluxShieldImage, 'discovery', {
+  part('fls', 'Flux Shield', 'discovery', {
     shield: 3,
     initiative: 1,
     energyUse: 2,
   }),
-  part('ins', 'Inversion Shield', inversionShieldImage, 'discovery', {
+  part('ins', 'Inversion Shield', 'discovery', {
     shield: 2,
     energySource: 2,
   }),
-  part('hyg', 'Hypergrid Source', hypergridSourceImage, 'discovery', {
+  part('hyg', 'Hypergrid Source', 'discovery', {
     energySource: 11,
   }),
-  part('mus', 'Muon Source', muonSourceImage, 'discovery', {
+  part('mus', 'Muon Source', 'discovery', {
     initiative: 1,
     energySource: 2,
     external: true,
   }),
-  part('plt', 'Plasma Turret', plasmaTurretImage, 'discovery', {
+  part('plt', 'Plasma Turret', 'discovery', {
     energyUse: 3,
     cannons: ['orange', 'orange'],
   }),
 
-  part('imhmod', 'Improved Hull Mod', improvedHullModImage, 'homebrew', {
+  part('imhmod', 'Improved Hull Mod', 'homebrew', {
     initiative: -1,
     hull: 2,
   }),
-  part('phsmod', 'Phase Shield Mod', phaseShieldModImage, 'homebrew', {
+  part('phsmod', 'Phase Shield Mod', 'homebrew', {
     initiative: 1,
     energyUse: 1,
     shield: 2,
@@ -269,7 +231,8 @@ export const SHIP_PARTS: readonly ShipPart[] = [
 
   // The Exiles' replaceable starting turret is part of the Orbital chassis,
   // not one of the eighteen discovery tiles.
-  part('iotexile', 'Ion Turret', ionTurretExileImage, 'chassis', {
+  part('iotexile', 'Ion Turret', 'chassis', {
+    image: partImage('Ion Turret Exile'),
     energyUse: 1,
     cannons: ['yellow', 'yellow'],
     orbitalOnly: true,
