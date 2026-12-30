@@ -30,10 +30,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Node
+        uses: actions/setup-node@v7
         with:
-          bun-version: 1.5.0
+          node-version: 26
 
       - name: Build live
         env:
@@ -41,15 +41,15 @@ jobs:
         run: |
           live=$(gh run list --workflow deploy.yml --status success --limit 1 --json headSha --jq '.[0].headSha')
           git checkout "$live"
-          bun install --frozen-lockfile
-          bun run build
+          npm ci || npm install --no-package-lock
+          npm run build
           mv dist live
           git checkout "$GITHUB_SHA"
 
       - name: Build new
         run: |
-          bun install --frozen-lockfile
-          bun run build
+          npm ci
+          npm run build
           cp -r dist new
 
       - name: Merge builds

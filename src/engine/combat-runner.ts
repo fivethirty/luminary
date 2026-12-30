@@ -11,7 +11,7 @@ export type CombatRunResult = CombatOutcomeSummary & {
   iterations?: number;
 };
 
-// Tuned by measurement. Run `bun run benchmark` before and after
+// Tuned by measurement. Run `npm run benchmark` before and after
 // changing them.
 //
 // Both exact solves share the first limit. The second is only a cutoff:

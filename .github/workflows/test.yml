@@ -16,30 +16,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Node
+        uses: actions/setup-node@v7
         with:
-          bun-version: 1.5.0
-
-      - name: Cache dependencies
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-1.5.0-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-1.5.0-
+          node-version: 26
+          cache: npm
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Run TypeScript type check
-        run: bun run typecheck
+        run: npm run typecheck
 
       - name: Run lint
-        run: bun run lint
+        run: npm run lint
 
       - name: Run tests
-        run: bun run test
+        run: npm test
 
       - name: Build and run browser tests
-        run: bun run test:e2e
+        run: npm run test:e2e
