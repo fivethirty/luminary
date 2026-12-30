@@ -1,4 +1,4 @@
-/** Run with: bun run benchmark [runs] */
+/** Run with: npm run benchmark [runs] */
 import { runCombat } from '../src/engine/combat-runner';
 import { Fleet } from '../src/engine/fleet';
 import { Ship, type ShipConfig, ShipType } from '../src/engine/ship';

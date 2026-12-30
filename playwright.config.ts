@@ -11,7 +11,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'bun run build && bun run preview',
+    command: 'npm run build && npm run preview',
     url: 'http://localhost:4173',
   },
 });

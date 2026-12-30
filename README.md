@@ -8,12 +8,12 @@ It lives at [luminary.baysoft.dev](https://luminary.baysoft.dev).
 
 ## Development
 
-Install [Bun](https://bun.sh) 1.5.0, or run `mise install` if you use
+Install [Node](https://nodejs.org) 26, or run `mise install` if you use
 [mise](https://mise.jdx.dev/). Then start the dev server:
 
 ```bash
-bun install
-bun run dev
+npm install
+npm run dev
 ```
 
 The app will be available at http://localhost:5173.
