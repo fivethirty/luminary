@@ -273,7 +273,6 @@ interface SlotPosition {
   column: number;
 }
 
-// Percentages of the blueprint picture, just inside each slot's white lines.
 interface BlueprintLayout {
   slots: number;
   aspectRatio: number;
