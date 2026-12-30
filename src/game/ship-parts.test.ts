@@ -92,24 +92,6 @@ describe('ship parts', () => {
     ]);
   });
 
-  test('maps the numbered slots to the four requested stagger rows', () => {
-    expect(
-      BLUEPRINT_LAYOUTS[ShipType.Interceptor].positions.map((slot) => slot.row)
-    ).toEqual([2, 1, 2, 3]);
-    expect(
-      BLUEPRINT_LAYOUTS[ShipType.Cruiser].positions.map((slot) => slot.row)
-    ).toEqual([2, 1, 2, 4, 3, 4]);
-    expect(
-      BLUEPRINT_LAYOUTS[ShipType.Dreadnought].positions.map((slot) => slot.row)
-    ).toEqual([2, 1, 1, 2, 4, 3, 3, 4]);
-    expect(
-      BLUEPRINT_LAYOUTS[ShipType.Starbase].positions.map((slot) => slot.row)
-    ).toEqual([1, 2, 1, 3, 3]);
-    expect(
-      BLUEPRINT_LAYOUTS[ShipType.Orbital].positions.map((slot) => slot.row)
-    ).toEqual([3, 2, 1]);
-  });
-
   test('blocks the printed unavailable slots on Planta blueprints', () => {
     expect(
       createStartingBlueprint(ShipType.Interceptor, 'planta').slots
@@ -139,7 +121,7 @@ describe('ship parts', () => {
         ShipType.Dreadnought,
         ShipType.Starbase,
       ].map((type) =>
-        BLUEPRINT_LAYOUTS[type].positions.findIndex((_, slot) =>
+        BLUEPRINT_LAYOUTS[type].slots.findIndex((_, slot) =>
           isBlueprintSlotBlocked(type, slot, 'planta')
         )
       )

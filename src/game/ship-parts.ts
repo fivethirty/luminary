@@ -266,76 +266,61 @@ export interface ShipBlueprint {
   muonSource: boolean;
 }
 
-interface SlotPosition {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  row: number;
-  column: number;
-}
-
 interface BlueprintLayout {
-  slots: number;
   aspectRatio: number;
-  positions: readonly SlotPosition[];
+  slots: readonly { left: number; top: number }[];
 }
 
 export const BLUEPRINT_LAYOUTS: Record<BlueprintShipType, BlueprintLayout> = {
   [ShipType.Interceptor]: {
-    slots: 4,
     aspectRatio: 817 / 766,
-    positions: [
-      { left: 0.8, top: 50.9, width: 33.2, height: 37.7, row: 2, column: 1 },
-      { left: 32.7, top: 21.5, width: 35.1, height: 35.8, row: 1, column: 2 },
-      { left: 66.2, top: 50.9, width: 33.6, height: 37.7, row: 2, column: 3 },
-      { left: 32.8, top: 57.3, width: 35.0, height: 36.0, row: 3, column: 2 },
+    slots: [
+      { left: 2.7, top: 52.9 },
+      { left: 34.4, top: 23.5 },
+      { left: 66.4, top: 53.4 },
+      { left: 34.4, top: 57.7 },
     ],
   },
   [ShipType.Cruiser]: {
-    slots: 6,
     aspectRatio: 817 / 769,
-    positions: [
-      { left: 0.8, top: 27.6, width: 33.4, height: 36.0, row: 2, column: 1 },
-      { left: 34.3, top: 22.0, width: 31.7, height: 35.5, row: 1, column: 2 },
-      { left: 66.0, top: 27.6, width: 33.0, height: 36.0, row: 2, column: 3 },
-      { left: 0.8, top: 63.5, width: 33.4, height: 34.3, row: 4, column: 1 },
-      { left: 34.3, top: 57.5, width: 31.7, height: 34.0, row: 3, column: 2 },
-      { left: 66.0, top: 63.5, width: 33.0, height: 34.3, row: 4, column: 3 },
+    slots: [
+      { left: 2.7, top: 29.8 },
+      { left: 34.5, top: 23.8 },
+      { left: 66.2, top: 29.8 },
+      { left: 2.7, top: 63.8 },
+      { left: 34.5, top: 57.9 },
+      { left: 66.2, top: 63.7 },
     ],
   },
   [ShipType.Dreadnought]: {
-    slots: 8,
     aspectRatio: 1088 / 775,
-    positions: [
-      { left: 1.2, top: 28.1, width: 25.0, height: 36.0, row: 2, column: 1 },
-      { left: 25.0, top: 22.6, width: 25.3, height: 35.2, row: 1, column: 2 },
-      { left: 50.3, top: 22.6, width: 23.9, height: 35.2, row: 1, column: 3 },
-      { left: 74.2, top: 28.1, width: 25.1, height: 36.0, row: 2, column: 4 },
-      { left: 1.2, top: 64.0, width: 25.0, height: 35.4, row: 4, column: 1 },
-      { left: 26.2, top: 57.8, width: 24.1, height: 33.8, row: 3, column: 2 },
-      { left: 50.3, top: 57.8, width: 23.9, height: 33.8, row: 3, column: 3 },
-      { left: 74.2, top: 64.0, width: 25.1, height: 33.7, row: 4, column: 4 },
+    slots: [
+      { left: 2.4, top: 30.2 },
+      { left: 26.3, top: 24.3 },
+      { left: 50.2, top: 24.3 },
+      { left: 74.2, top: 30.1 },
+      { left: 2.4, top: 64.0 },
+      { left: 26.4, top: 57.9 },
+      { left: 50.2, top: 57.9 },
+      { left: 74.3, top: 63.8 },
     ],
   },
   [ShipType.Starbase]: {
-    slots: 5,
     aspectRatio: 817 / 766,
-    positions: [
-      { left: 0.8, top: 21.4, width: 35.2, height: 36.0, row: 1, column: 1 },
-      { left: 34.3, top: 32.9, width: 31.7, height: 35.6, row: 2, column: 2 },
-      { left: 64.4, top: 21.4, width: 35.4, height: 36.0, row: 1, column: 3 },
-      { left: 0.8, top: 57.4, width: 35.2, height: 36.0, row: 3, column: 1 },
-      { left: 64.4, top: 57.4, width: 35.4, height: 36.0, row: 3, column: 3 },
+    slots: [
+      { left: 2.7, top: 23.7 },
+      { left: 34.4, top: 34.8 },
+      { left: 66.4, top: 23.5 },
+      { left: 2.7, top: 57.7 },
+      { left: 66.4, top: 57.7 },
     ],
   },
   [ShipType.Orbital]: {
-    slots: 3,
     aspectRatio: 817 / 766,
-    positions: [
-      { left: 0.8, top: 56.0, width: 35.2, height: 37.4, row: 3, column: 1 },
-      { left: 32.7, top: 38.5, width: 35.1, height: 35.8, row: 2, column: 2 },
-      { left: 64.4, top: 21.4, width: 35.4, height: 36.0, row: 1, column: 3 },
+    slots: [
+      { left: 2.7, top: 57.7 },
+      { left: 34.4, top: 40.4 },
+      { left: 66.4, top: 23.5 },
     ],
   },
 };
@@ -434,7 +419,7 @@ export function normalizeShipBlueprint(
   if (!value || typeof value !== 'object') return undefined;
   const candidate = value as Partial<ShipBlueprint>;
   if (!Array.isArray(candidate.slots)) return undefined;
-  if (candidate.slots.length !== BLUEPRINT_LAYOUTS[type].slots)
+  if (candidate.slots.length !== BLUEPRINT_LAYOUTS[type].slots.length)
     return undefined;
 
   const slots: Array<ShipPartId | null> = [];

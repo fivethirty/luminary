@@ -135,6 +135,8 @@
 
 .blueprint-slot {
   position: absolute;
+  height: 33.6%;
+  aspect-ratio: 1;
   z-index: 1;
   overflow: hidden;
   padding: 0;
@@ -193,7 +195,7 @@
 
 .blueprint-slot-blocked {
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 0;
   background: var(--color-artwork-blocked);
   pointer-events: none;
 }
