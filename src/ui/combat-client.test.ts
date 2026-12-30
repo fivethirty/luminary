@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { CombatRunResult } from '@calc/combat-runner';
 import { BrowserCombatClient, InlineCombatClient } from './combat-client';
 import { snapshotCombatFleets } from './combat-fleets';
@@ -77,7 +77,7 @@ describe('BrowserCombatClient', () => {
     const run = client.run(fleets()).then((odds) => (shown = odds));
     const [solver, simulator] = FakeWorker.created;
     simulator.answer(result('monte-carlo-dps'));
-    await Bun.sleep(0);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(shown).toBeUndefined();
     solver.answer(null);
     expect((await run).tier).toBe('monte-carlo-dps');

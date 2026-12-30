@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { sortShotsForAssignment } from './abstract-damage-planner';
 import { Shot, WeaponDamage } from './ship';
 import { DICE_VALUES } from 'src/constants';

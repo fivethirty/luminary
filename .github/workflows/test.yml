@@ -39,7 +39,7 @@ jobs:
         run: bun run lint
 
       - name: Run tests
-        run: bun test
+        run: bun run test
 
-      - name: Build production assets
-        run: bun run build
+      - name: Build and run browser tests
+        run: bun run test:e2e

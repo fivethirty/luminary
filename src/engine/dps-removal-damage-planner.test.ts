@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import { DpsRemovalDamagePlanner } from './dps-removal-damage-planner';
 import { Ship, ShipType } from './ship';
 import { Phase } from './battle';
