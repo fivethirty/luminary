@@ -172,7 +172,12 @@ export class ShipBlueprintElement extends HTMLElement {
     const slots = this.querySelector('.blueprint-slots') as HTMLElement;
     slots.innerHTML = '';
     this.shipType.blueprint!.slots.forEach((partId, index) => {
-      const position = layout.positions[index];
+      const { left, top } = layout.slots[index];
+      const place = (slot: HTMLElement) => {
+        slot.style.left = `${left}%`;
+        slot.style.top = `${top}%`;
+        slots.appendChild(slot);
+      };
       const blocked = isBlueprintSlotBlocked(
         this.blueprintType,
         index,
@@ -182,24 +187,13 @@ export class ShipBlueprintElement extends HTMLElement {
       if (blocked) {
         const cover = document.createElement('span');
         cover.className = 'blueprint-slot blueprint-slot-blocked';
-        cover.dataset.slot = String(index);
-        cover.style.left = `${position.left}%`;
-        cover.style.top = `${position.top}%`;
-        cover.style.width = `${layout.slotWidth}%`;
-        cover.style.height = `${layout.slotHeight}%`;
-        cover.setAttribute('aria-hidden', 'true');
-        slots.appendChild(cover);
+        place(cover);
         return;
       }
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'blueprint-slot';
       button.dataset.slot = String(index);
-      button.dataset.row = String(position.row);
-      button.style.left = `${position.left}%`;
-      button.style.top = `${position.top}%`;
-      button.style.width = `${layout.slotWidth}%`;
-      button.style.height = `${layout.slotHeight}%`;
       button.classList.toggle('selected', index === this.selectedSlot);
       button.setAttribute('aria-pressed', String(index === this.selectedSlot));
       button.setAttribute(
@@ -225,7 +219,7 @@ export class ShipBlueprintElement extends HTMLElement {
         });
         this.openPartDialog();
       });
-      slots.appendChild(button);
+      place(button);
     });
   }
 
