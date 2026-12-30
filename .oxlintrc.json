@@ -4,7 +4,6 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
   "env": {
     "builtin": true,
     "browser": true
@@ -15,7 +14,9 @@
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"] }
+          {
+            "patterns": ["@ui/*", "@game/*", "**/ui/**", "**/game/**"]
+          }
         ]
       }
     },
@@ -24,7 +25,9 @@
       "rules": {
         "no-restricted-imports": [
           "error",
-          { "patterns": ["@ui/*", "**/ui/**"] }
+          {
+            "patterns": ["@ui/*", "**/ui/**"]
+          }
         ]
       }
     }
