@@ -67,7 +67,6 @@ button {
   opacity: var(--control-disabled-opacity);
 }
 
-/* Components place controls but do not restyle them. */
 .ui-button,
 .ui-icon-button,
 .ui-select {
@@ -98,7 +97,6 @@ button {
   display: none;
 }
 
-/* For actions that throw work away. */
 .ui-button--danger {
   color: var(--color-danger);
 }
@@ -132,7 +130,6 @@ button {
   color: var(--color-text-secondary);
 }
 
-/* Native, so phones show their own picker. */
 .ui-select {
   appearance: none;
   field-sizing: content;
@@ -210,7 +207,6 @@ button {
   background: var(--surface-strip);
 }
 
-/* Centers text by its letters, so it sits level with the controls. */
 :is(.ui-card__header, .ui-card__footer) :is(h3, span, .selector-value) {
   text-box: trim-both cap alphabetic;
 }

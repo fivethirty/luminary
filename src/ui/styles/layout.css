@@ -1,6 +1,3 @@
-/* Media queries use only 40rem and 68rem, checked by ui/breakpoints.test.ts. Custom properties
-   cannot be used in media conditions. */
-
 html {
   min-width: 0;
   /* Keeps a control reached by keyboard clear of the sticky nav. */
@@ -88,7 +85,6 @@ calc-results {
   gap: var(--space-lg);
 }
 
-/* As tall as the bar, so the whole height can be tapped. */
 .main-header nav a {
   display: flex;
   align-items: center;
@@ -171,7 +167,6 @@ h4 {
     );
   }
 
-  /* Edge to edge, with contents still in line with the headings. */
   :is(calc-fleet, calc-results) :is(.fleet, .results-card).ui-card {
     width: auto;
     margin-inline: calc(-1 * var(--card-inset));

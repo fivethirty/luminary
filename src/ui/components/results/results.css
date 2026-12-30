@@ -33,7 +33,6 @@ calc-results {
   overflow: hidden;
 }
 
-/* Lighter while it is empty, so it still reads as a bar. */
 .results-card--empty .odds-bar {
   background: var(--color-bg-tertiary);
 }

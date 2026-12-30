@@ -10,7 +10,6 @@
 }
 
 .fleet .fleet-header {
-  /* Fleet colors are light, so controls on them are dark. */
   --control-shade: var(--control-shade-on-accent);
   --select-chevron: var(--select-chevron-on-accent);
   --control-text: var(--color-on-accent);

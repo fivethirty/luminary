@@ -24,7 +24,6 @@ calc-ship-blueprint {
   gap: var(--space-xs);
 }
 
-/* A ship at 0 folds up to its header on phones. */
 .ship--unfielded .blueprint-editor {
   opacity: 0.35;
 }
@@ -177,7 +176,6 @@ calc-ship-blueprint {
   display: block;
 }
 
-/* In the corner every board's artwork leaves clear. */
 .blueprint-canvas-wrap > .extra-slot {
   position: absolute;
   z-index: 4;
@@ -322,7 +320,6 @@ calc-ship-blueprint {
   text-align: center;
 }
 
-/* A bottom sheet on phones. */
 @media (max-width: 40rem) {
   .part-dialog {
     width: 100%;
