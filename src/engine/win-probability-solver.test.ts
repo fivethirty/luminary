@@ -4,7 +4,7 @@ import { Fleet } from './fleet';
 import { simulateCombat } from './combat-simulator';
 import { BattleModel } from './battle-state';
 import { DEFAULT_CAPS, WinProbabilitySolver } from './win-probability-solver';
-import { buildShips, MATCHUPS } from '../../scripts/matchups';
+import { buildShips, MATCHUPS } from './matchups';
 import { outcomeProbabilities } from './test-helpers';
 
 function seededD6(seed: number): () => number {

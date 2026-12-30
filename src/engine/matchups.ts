@@ -1,4 +1,4 @@
-import { Ship, ShipConfig, ShipType } from '../src/engine/ship';
+import { Ship, ShipConfig, ShipType } from './ship';
 
 type ShipGroup = {
   type: ShipType;
