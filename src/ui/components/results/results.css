@@ -1,14 +1,4 @@
-calc-results {
-  display: block;
-}
-
-.results-container {
-  display: block;
-}
-
 .results-card {
-  --results-row-padding-block: var(--space-xs);
-
   overflow: hidden;
 }
 
@@ -118,27 +108,39 @@ calc-results {
 }
 
 .impact-card-heading > span {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }
 
-.material-impact-table {
+.material-impact-table,
+.composition-table,
+.survivor-ships-table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.material-impact-table th,
+.material-impact-table td,
+.composition-table th,
+.composition-table td,
+.survivor-ships-table td {
+  padding: var(--space-xs) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.material-impact-table {
   font-variant-numeric: tabular-nums;
 }
 
 .material-impact-table th,
 .material-impact-table td {
-  padding: var(--space-xs) 0;
-  border-top: 1px solid var(--color-border);
   text-align: right;
 }
 
 .material-impact-table thead th {
   padding-top: 0;
   border-top: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
 }
@@ -174,32 +176,11 @@ calc-results {
 }
 
 .population-select-label > span {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
 }
 
-.population-attacker-row {
-  border-top: 1px solid var(--color-border);
-  padding: var(--space-xs) 0;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-sm);
-}
-
-.population-attacker-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--fleet-result, var(--color-text-primary));
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.population-destroyed-value {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
+.population-attacker-row,
 .reputation-impact-row {
   border-top: 1px solid var(--color-border);
   padding: var(--space-xs) 0;
@@ -209,6 +190,7 @@ calc-results {
   gap: var(--space-sm);
 }
 
+.population-attacker-label,
 .reputation-impact-row span {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -217,6 +199,7 @@ calc-results {
   font-weight: var(--font-weight-semibold);
 }
 
+.population-destroyed-value,
 .reputation-impact-row strong {
   flex: none;
   font-variant-numeric: tabular-nums;
@@ -252,15 +235,13 @@ calc-results {
 }
 
 .composition-table {
-  width: 100%;
-  border-collapse: collapse;
   table-layout: fixed;
 }
 
 .composition-table th,
 .composition-table td {
-  padding: var(--results-row-padding-block) var(--card-inset);
-  border-top: 1px solid var(--color-border);
+  width: 33.333%;
+  text-align: right;
 }
 
 .composition-table thead th {
@@ -268,40 +249,20 @@ calc-results {
   border-top: 0;
 }
 
-.survivor-distribution-section .composition-table th,
-.survivor-distribution-section .composition-table td {
-  padding-inline: 0;
-}
-
 .composition-table th {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
-  text-align: right;
-}
-
-.composition-table th:first-child,
-.composition-table td:first-child {
-  text-align: left;
-}
-
-.composition-table th,
-.composition-table td {
-  width: 33.333%;
 }
 
 .composition-table td {
   font-size: var(--font-size-sm);
 }
 
-.composition-table th:nth-child(n + 2),
-.composition-table td:nth-child(n + 2) {
-  text-align: right;
-}
-
 .composition-table th:first-child,
 .composition-table td:first-child {
   overflow: hidden;
+  text-align: left;
   white-space: nowrap;
 }
 
@@ -346,14 +307,7 @@ calc-results {
   margin-bottom: var(--space-xs);
 }
 
-.survivor-ships-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
 .survivor-ships-table td {
-  padding: var(--space-xs) 0;
-  border-top: 1px solid var(--color-border);
   font-size: var(--font-size-sm);
 }
 

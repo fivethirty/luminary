@@ -24,12 +24,6 @@
   white-space: nowrap;
 }
 
-.ship-blueprint-card {
-  display: block;
-  min-width: 0;
-  max-width: 100%;
-}
-
 .fleet-ships {
   display: flex;
   flex-wrap: wrap;
