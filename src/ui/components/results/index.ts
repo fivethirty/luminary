@@ -1,4 +1,4 @@
-import html from './results.html' with { type: 'text' };
+import html from './results.html?raw';
 import './results.css';
 import {
   setDetailedOutcomesExpanded,

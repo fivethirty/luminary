@@ -1,0 +1,4 @@
+# These names change with their contents, so browsers can keep them.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

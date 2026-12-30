@@ -11,7 +11,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["bun"],
+    "types": ["bun", "vite/client"],
     "paths": {
       "@ui/*": ["./src/ui/*"],
       "@game/*": ["./src/game/*"],
@@ -19,6 +19,6 @@
       "src/*": ["./src/*"]
     }
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "vite.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

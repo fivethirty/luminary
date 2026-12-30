@@ -41,14 +41,14 @@ jobs:
         run: |
           live=$(gh run list --workflow deploy.yml --status success --limit 1 --json headSha --jq '.[0].headSha')
           git checkout "$live"
-          bun install --frozen-lockfile --production
+          bun install --frozen-lockfile
           bun run build
           mv dist live
           git checkout "$GITHUB_SHA"
 
       - name: Build new
         run: |
-          bun install --frozen-lockfile --production
+          bun install --frozen-lockfile
           bun run build
           cp -r dist new
 

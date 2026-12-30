@@ -1,4 +1,4 @@
-import html from './selector.html' with { type: 'text' };
+import html from './selector.html?raw';
 import './selector.css';
 
 export class SelectorElement extends HTMLElement {

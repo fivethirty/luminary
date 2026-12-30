@@ -1,4 +1,4 @@
-import html from './fleet.html' with { type: 'text' };
+import html from './fleet.html?raw';
 import './fleet.css';
 import '../ship-type';
 import '../ship-blueprint';
