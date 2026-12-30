@@ -24,5 +24,4 @@ export default defineConfig({
   build: { assetsInlineLimit: 0 },
   plugins: [inlineCss],
   resolve: { tsconfigPaths: true },
-  worker: { format: 'es' },
 });
