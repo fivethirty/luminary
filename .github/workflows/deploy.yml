@@ -41,7 +41,7 @@ jobs:
         run: |
           live=$(gh run list --workflow deploy.yml --status success --limit 1 --json headSha --jq '.[0].headSha')
           git checkout "$live"
-          npm ci || npm install --no-package-lock
+          npm ci
           npm run build
           mv dist live
           git checkout "$GITHUB_SHA"
