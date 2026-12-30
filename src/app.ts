@@ -21,11 +21,7 @@ import {
   calculateReputationDrawDistributions,
   type ReputationSurvivorDistributionEntry,
 } from '@game/battle-impact';
-import {
-  BrowserCombatClient,
-  isCombatCancelledError,
-  type CombatClient,
-} from '@ui/combat-client';
+import { isCombatCancelledError, CombatClient } from '@ui/combat-client';
 import {
   buildEngineFleets,
   snapshotCombatFleets,
@@ -34,7 +30,7 @@ import {
 
 // Waits for a pause in editing.
 const AUTO_SIMULATE_DELAY_MS = 200;
-const combatClient: CombatClient = new BrowserCombatClient();
+const combatClient = new CombatClient();
 let combatRequestVersion = 0;
 
 function renderFleets() {
