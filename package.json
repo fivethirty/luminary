@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "bun test",
-    "benchmark:combat": "bun run scripts/benchmark-combat.ts",
+    "benchmark": "bun run scripts/benchmark-combat.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
