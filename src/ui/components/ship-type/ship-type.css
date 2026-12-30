@@ -1,9 +1,3 @@
-calc-ship-type {
-  display: block;
-  min-width: 0;
-  max-width: 100%;
-}
-
 .ship-tile {
   display: flex;
   justify-content: center;

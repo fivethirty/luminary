@@ -133,7 +133,6 @@ export class FleetElement extends HTMLElement {
         const blueprintElement = document.createElement(
           'calc-ship-blueprint'
         ) as ShipBlueprintElement;
-        blueprintElement.classList.add('ship-blueprint-card');
         blueprintElement.shipType = shipType;
         blueprintElement.fleetId = this.fleet.id;
         blueprintElement.factionId = this.fleet.factionId;
@@ -143,7 +142,6 @@ export class FleetElement extends HTMLElement {
       const shipElement = document.createElement(
         'calc-ship-type'
       ) as ShipTypeElement;
-      shipElement.classList.add('ship-blueprint-card');
       shipElement.shipType = shipType;
       shipElement.fleetId = this.fleet.id;
       shipsContainer.appendChild(shipElement);

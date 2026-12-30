@@ -4,6 +4,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 input,
 select,
 button {
@@ -92,11 +96,6 @@ button {
   background-color: var(--color-border);
 }
 
-.ui-button[hidden],
-.ui-icon-button[hidden] {
-  display: none;
-}
-
 .ui-button--danger {
   color: var(--color-danger);
 }
@@ -164,10 +163,6 @@ button {
   touch-action: manipulation;
 }
 
-.ui-add-slot[hidden] {
-  display: none;
-}
-
 .ui-add-slot > select {
   appearance: none;
   position: absolute;
@@ -184,7 +179,7 @@ button {
 }
 
 .ui-eyebrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-secondary);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-bold);
   letter-spacing: 0.12em;
@@ -230,10 +225,6 @@ button {
   justify-content: space-between;
   color: var(--color-text-secondary);
   font-size: var(--font-size-control);
-}
-
-.ui-card__footer[hidden] {
-  display: none;
 }
 
 .ui-panel {
