@@ -1,0 +1,220 @@
+/* Media queries use only 40rem and 68rem, checked by ui/breakpoints.test.ts. Custom properties
+   cannot be used in media conditions. */
+
+html {
+  min-width: 0;
+  /* Keeps a control reached by keyboard clear of the sticky nav. */
+  scroll-padding-top: 4.5rem;
+  /* Shows when scrolling past the ends of the page, so it matches the nav. */
+  background: var(--color-bg-secondary);
+}
+
+body {
+  font-family:
+    ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, Consolas,
+    'DejaVu Sans Mono', monospace;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  line-height: 1.6;
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-base);
+}
+
+main {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  padding: var(--space-lg) var(--space-lg) calc(2 * var(--space-lg));
+}
+
+#home-content,
+#about-content,
+.fleets-section,
+.results-section,
+#fleets,
+#results-container,
+calc-fleet,
+calc-ship-type,
+calc-results {
+  min-width: 0;
+  max-width: 100%;
+}
+
+calc-fleet,
+calc-ship-type,
+calc-results {
+  display: block;
+}
+
+/* Hidden until the app has filled it in, so nothing jumps on load. */
+#home-content:not(:has(calc-results)) {
+  visibility: hidden;
+}
+
+.main-header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  height: 3.5rem;
+  padding-inline: var(--space-xl);
+  background: var(--color-bg-secondary);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.main-header h1 {
+  align-self: center;
+  margin: 0;
+}
+
+.main-header h1 a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.main-header h1 img {
+  width: 1em;
+  height: 1em;
+}
+
+.main-header nav {
+  display: flex;
+  gap: var(--space-lg);
+}
+
+/* As tall as the bar, so the whole height can be tapped. */
+.main-header nav a {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+}
+
+.main-header nav a:hover,
+.main-header nav a.active {
+  color: var(--color-text-primary);
+}
+
+.main-header nav a.active {
+  font-weight: var(--font-weight-bold);
+}
+
+h1 {
+  font-size: var(--font-size-2xl);
+  margin-top: 0;
+  margin-bottom: var(--space-lg);
+  color: var(--color-text-primary);
+}
+
+h2 {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  margin-top: 0;
+  margin-bottom: var(--space-md);
+  color: var(--color-text-primary);
+}
+
+h3 {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  margin-top: var(--space-lg);
+  margin-bottom: var(--space-sm);
+  color: var(--color-text-primary);
+}
+
+h4 {
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  margin-top: var(--space-lg);
+  margin-bottom: var(--space-sm);
+  color: var(--color-text-primary);
+}
+
+.fleets-section {
+  margin-bottom: var(--space-xl);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-md);
+}
+
+.section-header h2 {
+  margin: 0;
+}
+
+.add-fleet {
+  width: 100%;
+}
+
+@media (max-width: 40rem) {
+  main {
+    padding: var(--space-lg)
+      max(var(--card-inset), env(safe-area-inset-right, 0))
+      calc(2 * var(--space-lg) + env(safe-area-inset-bottom, 0px))
+      max(var(--card-inset), env(safe-area-inset-left, 0));
+  }
+
+  .main-header {
+    padding-inline: max(
+      var(--card-inset),
+      env(safe-area-inset-left, 0px),
+      env(safe-area-inset-right, 0px)
+    );
+  }
+
+  /* Edge to edge, with contents still in line with the headings. */
+  :is(calc-fleet, calc-results) :is(.fleet, .results-card).ui-card {
+    width: auto;
+    margin-inline: calc(-1 * var(--card-inset));
+    border-radius: 0;
+  }
+
+  .fleets-section {
+    margin-bottom: var(--space-lg);
+  }
+}
+
+.fleet-result {
+  color: var(--fleet-result);
+}
+
+.draw-result {
+  color: var(--color-draw);
+}
+
+.results-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* Delayed, so quick answers never show it. */
+.results-progress {
+  visibility: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.results-section[aria-busy='true'] .results-progress {
+  visibility: visible;
+  transition: visibility 0s 500ms;
+}
+
+.results-section[aria-busy='true'] #results-container {
+  opacity: 0.5;
+  transition: opacity 150ms 500ms;
+}
+
+.results-status {
+  margin: 0 0 var(--space-md);
+  color: var(--color-danger);
+}
