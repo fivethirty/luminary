@@ -185,8 +185,8 @@ export class ShipBlueprintElement extends HTMLElement {
         cover.dataset.slot = String(index);
         cover.style.left = `${position.left}%`;
         cover.style.top = `${position.top}%`;
-        cover.style.width = `${position.width}%`;
-        cover.style.height = `${position.height}%`;
+        cover.style.width = `${layout.slotWidth}%`;
+        cover.style.height = `${layout.slotHeight}%`;
         cover.setAttribute('aria-hidden', 'true');
         slots.appendChild(cover);
         return;
@@ -198,8 +198,8 @@ export class ShipBlueprintElement extends HTMLElement {
       button.dataset.row = String(position.row);
       button.style.left = `${position.left}%`;
       button.style.top = `${position.top}%`;
-      button.style.width = `${position.width}%`;
-      button.style.height = `${position.height}%`;
+      button.style.width = `${layout.slotWidth}%`;
+      button.style.height = `${layout.slotHeight}%`;
       button.classList.toggle('selected', index === this.selectedSlot);
       button.setAttribute('aria-pressed', String(index === this.selectedSlot));
       button.setAttribute(
