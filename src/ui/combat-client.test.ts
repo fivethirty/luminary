@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { CombatRunResult } from '@calc/combat-runner';
-import { BrowserCombatClient, InlineCombatClient } from './combat-client';
+import { CombatClient } from './combat-client';
 import { snapshotCombatFleets } from './combat-fleets';
 import { addOrSwapShipPreset, resetFleets, state } from './state';
 
@@ -31,7 +31,7 @@ class FakeWorker {
   }
 }
 
-describe('BrowserCombatClient', () => {
+describe('CombatClient', () => {
   beforeEach(() => {
     FakeWorker.created = [];
     globalThis.Worker = FakeWorker as unknown as typeof Worker;
@@ -46,33 +46,30 @@ describe('BrowserCombatClient', () => {
 
   const fleets = () => snapshotCombatFleets(state.fleets);
 
-  test('calculates inline when the worker script cannot load', async () => {
-    const client = new BrowserCombatClient();
-    const run = client.run(fleets());
-    FakeWorker.created[0].fail();
-
-    const expected = await new InlineCombatClient().run(fleets());
-    expect((await run).lastFleetStanding).toEqual(expected.lastFleetStanding);
-
-    // The broken worker is not retried on the next edit.
-    await client.run(fleets());
-    expect(FakeWorker.created).toHaveLength(2);
-  });
-
   const result = (tier: CombatRunResult['tier']) =>
     ({ tier }) as CombatRunResult;
 
+  test('reports a worker that cannot load, and starts new ones next time', async () => {
+    const client = new CombatClient();
+    const run = client.run(fleets());
+    FakeWorker.created[0].fail();
+    await expect(run).rejects.toThrow('Combat worker failed');
+
+    const retry = client.run(fleets());
+    FakeWorker.created[2].answer(result('exact-dps'));
+    expect((await retry).tier).toBe('exact-dps');
+  });
+
   test('shows the solved odds without waiting for the estimate', async () => {
-    const client = new BrowserCombatClient();
+    const client = new CombatClient();
     const run = client.run(fleets());
     const [solver] = FakeWorker.created;
     solver.answer(result('exact-dps'));
     expect((await run).tier).toBe('exact-dps');
-    client.dispose();
   });
 
   test('waits for solving to fail before showing the estimate', async () => {
-    const client = new BrowserCombatClient();
+    const client = new CombatClient();
     let shown: CombatRunResult | undefined;
     const run = client.run(fleets()).then((odds) => (shown = odds));
     const [solver, simulator] = FakeWorker.created;
@@ -84,7 +81,7 @@ describe('BrowserCombatClient', () => {
   });
 
   test('cancelling stops both workers', async () => {
-    const client = new BrowserCombatClient();
+    const client = new CombatClient();
     const run = client.run(fleets());
     client.cancel();
     await expect(run).rejects.toThrow('Combat calculation cancelled');
@@ -95,7 +92,7 @@ describe('BrowserCombatClient', () => {
   });
 
   test('reports an error from a worker that has worked before', async () => {
-    const client = new BrowserCombatClient();
+    const client = new CombatClient();
     const first = client.run(fleets());
     const [solver, simulator] = FakeWorker.created;
     solver.answer(result('exact-dps'));
@@ -109,6 +106,5 @@ describe('BrowserCombatClient', () => {
     // Fresh workers handle the next request.
     void client.run(fleets()).catch(() => {});
     expect(FakeWorker.created).toHaveLength(4);
-    client.dispose();
   });
 });

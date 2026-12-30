@@ -310,9 +310,7 @@ test('copies a summary of the battle with its link', async ({
   expect(copied!.endsWith(baseURL + BATTLE)).toBe(true);
 });
 
-test('says a big battle is running, then estimates its odds', async ({
-  page,
-}) => {
+test('estimates a big battle without freezing the page', async ({ page }) => {
   await page.goto(THREE_FULL_FLEETS);
   // The page only stays responsive if the battle runs in the worker.
   const longestFreeze = await page.evaluateHandle(() => {
@@ -325,7 +323,6 @@ test('says a big battle is running, then estimates its odds', async ({
     }, 10);
     return longest;
   });
-  await expect(page.locator('.results-progress')).toBeVisible();
   await waitForOdds(page);
   await expect(page.locator('.method-note')).toHaveText(
     /^Estimated from [\d,]+ simulated battles/
