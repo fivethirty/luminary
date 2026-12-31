@@ -64,6 +64,8 @@ button {
   cursor: pointer;
   border-radius: var(--radius-sm);
   touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 :where(button, input, select):disabled {
