@@ -11,6 +11,7 @@ import {
   formatCompactFleetComposition,
   survivorsInFleetOrder,
 } from '@ui/fleet-composition';
+import { el } from '@ui/el';
 import { isNpcComposition } from '@game/fleet-rules';
 import { MAX_POPULATION_DAMAGE_BUCKET } from '@calc/population-bombardment';
 
@@ -48,28 +49,26 @@ export class ResultsElement extends HTMLElement {
   }
 
   private renderEmpty() {
-    const list = this.querySelector('.odds-list')!;
-    const grid = this.querySelector('#survivors-grid')!;
-    this.querySelector('.odds-bar')!.innerHTML = '';
-    list.innerHTML = '';
-    grid.innerHTML = '';
-
-    for (const fleet of state.fleets) {
-      list.appendChild(this.createOddsItem(fleet.id, '–'));
-      grid.appendChild(this.createSurvivorCard(fleet.id));
-    }
+    this.querySelector('.odds-bar')!.replaceChildren();
+    this.querySelector('.odds-list')!.replaceChildren(
+      ...state.fleets.map((fleet) => this.createOddsItem(fleet.id, '–'))
+    );
+    this.querySelector('#survivors-grid')!.replaceChildren(
+      ...state.fleets.map((fleet) => this.createSurvivorCard(fleet.id))
+    );
   }
 
   private createOddsItem(fleetKey: string, text: string): HTMLElement {
-    const item = document.createElement('li');
-    item.className = 'odds-item';
-    const name = document.createElement('span');
-    name.textContent = this.fleetLabel(fleetKey);
-    const value = document.createElement('strong');
-    value.textContent = text;
-    item.append(name, ' ', value);
-    this.applyResultColor(item, fleetKey);
-    return item;
+    return this.applyResultColor(
+      el(
+        'li',
+        { className: 'odds-item' },
+        el('span', {}, this.fleetLabel(fleetKey)),
+        ' ',
+        el('strong', {}, text)
+      ),
+      fleetKey
+    );
   }
 
   private bindShareActions() {
@@ -95,10 +94,8 @@ export class ResultsElement extends HTMLElement {
       population <= MAX_POPULATION_DAMAGE_BUCKET;
       population++
     ) {
-      const option = document.createElement('option');
-      option.value = population.toString();
-      option.textContent = population.toString();
-      select.appendChild(option);
+      const value = population.toString();
+      select.append(el('option', { value }, value));
     }
     select.value = state.sectorPopulation.toString();
 
@@ -141,62 +138,47 @@ export class ResultsElement extends HTMLElement {
   }
 
   private renderWinPercentages(results: SimulationResults) {
-    const bar = this.querySelector('.odds-bar')!;
-    const list = this.querySelector('.odds-list')!;
-    bar.innerHTML = '';
-    list.innerHTML = '';
-
     const outcomes = this.orderedByFleet(results.victoryProbability);
     if (results.drawProbability > 0) {
       outcomes.push(['Draw', results.drawProbability]);
     }
-    for (const [fleetKey, probability] of outcomes) {
-      list.appendChild(
+    this.querySelector('.odds-list')!.replaceChildren(
+      ...outcomes.map(([fleetKey, probability]) =>
         this.createOddsItem(fleetKey, `${(probability * 100).toFixed(1)}%`)
-      );
-      if (probability <= 0) continue;
-
-      const segment = document.createElement('i');
-      segment.className = 'odds-segment';
-      segment.style.flexGrow = String(probability);
-
-      this.applyResultColor(segment, fleetKey);
-
-      bar.appendChild(segment);
-    }
+      )
+    );
+    this.querySelector('.odds-bar')!.replaceChildren(
+      ...outcomes
+        .filter(([, probability]) => probability > 0)
+        .map(([fleetKey, probability]) => {
+          const segment = el('i', { className: 'odds-segment' });
+          segment.style.flexGrow = String(probability);
+          return this.applyResultColor(segment, fleetKey);
+        })
+    );
   }
 
   private renderSurvivorDistribution(results: SimulationResults): boolean {
-    const section = this.querySelector(
-      '#survivor-distribution-section'
-    ) as HTMLElement;
-    const tbody = this.querySelector('#survivor-distribution-tbody')!;
-    tbody.innerHTML = '';
-
     const entries = this.aggregateSurvivorCompositions(
       results.survivorDistribution
     ).filter((entry) => entry.probability > 0);
-    if (entries.length === 0) {
-      section.style.display = 'none';
-      return false;
-    }
-
     const visibleEntries = entries.slice(0, 8);
-    for (const entry of visibleEntries) {
-      tbody.appendChild(
-        this.createCompositionRow(entry.probability, entry.survivors)
-      );
-    }
+    const rows = visibleEntries.map((entry) =>
+      this.createCompositionRow(entry.probability, entry.survivors)
+    );
 
     if (entries.length > visibleEntries.length) {
       const remainingProbability = entries
         .slice(visibleEntries.length)
         .reduce((sum, entry) => sum + entry.probability, 0);
-      tbody.appendChild(this.createOtherCompositionRow(remainingProbability));
+      rows.push(this.createMessageRow('Other outcomes', remainingProbability));
     }
 
-    section.style.display = 'block';
-    return true;
+    return this.showRows(
+      '#survivor-distribution-section',
+      '#survivor-distribution-tbody',
+      rows
+    );
   }
 
   private aggregateSurvivorCompositions(
@@ -235,164 +217,114 @@ export class ResultsElement extends HTMLElement {
   }
 
   private renderDetailedOutcomes(results: SimulationResults) {
-    const materialVisible = this.renderMaterialImpact(results);
-    const populationVisible = this.renderPopulationImpact(results);
-    const reputationVisible = this.renderReputationImpact(results);
-    const survivorDistributionVisible =
-      this.renderSurvivorDistribution(results);
-    const detailedSection = this.querySelector(
-      '#detailed-impact-section'
-    ) as HTMLElement;
-    detailedSection.style.display =
-      materialVisible ||
-      populationVisible ||
-      reputationVisible ||
-      survivorDistributionVisible
-        ? 'block'
-        : 'none';
+    const visible = [
+      this.renderMaterialImpact(results),
+      this.renderPopulationImpact(results),
+      this.renderReputationImpact(results),
+      this.renderSurvivorDistribution(results),
+    ];
+    this.querySelector<HTMLElement>('#detailed-impact-section')!.hidden =
+      !visible.includes(true);
+  }
+
+  // Hides the section when it has no rows.
+  private showRows(
+    sectionSelector: string,
+    rowsSelector: string,
+    rows: HTMLElement[]
+  ): boolean {
+    this.querySelector(rowsSelector)!.replaceChildren(...rows);
+    const visible = rows.length > 0;
+    this.querySelector<HTMLElement>(sectionSelector)!.hidden = !visible;
+    return visible;
   }
 
   private renderMaterialImpact(results: SimulationResults): boolean {
-    const section = this.querySelector('#material-impact') as HTMLElement;
-    const rows = this.querySelector('#material-impact-rows')!;
-    rows.innerHTML = '';
-
+    const rows: HTMLElement[] = [];
     for (const fleet of state.fleets) {
       const material = results.materialLosses[fleet.id];
       if (!material) continue;
 
-      const row = document.createElement('tr');
-      this.applyResultColor(row, fleet.id);
-
-      const fleetCell = document.createElement('th');
-      fleetCell.scope = 'row';
-      fleetCell.textContent = fleet.name;
-
-      const costCell = document.createElement('td');
-      costCell.textContent = this.formatImpactNumber(material.totalCost);
-
-      const lossCell = document.createElement('td');
-      lossCell.textContent =
-        material.expectedLostCost === null
-          ? '—'
-          : this.formatImpactNumber(material.expectedLostCost);
-
-      row.appendChild(fleetCell);
-      row.appendChild(costCell);
-      row.appendChild(lossCell);
-      rows.appendChild(row);
+      const row = el(
+        'tr',
+        {},
+        el('th', { scope: 'row' }, fleet.name),
+        el('td', {}, this.formatImpactNumber(material.totalCost)),
+        el(
+          'td',
+          {},
+          material.expectedLostCost === null
+            ? '—'
+            : this.formatImpactNumber(material.expectedLostCost)
+        )
+      );
+      rows.push(this.applyResultColor(row, fleet.id));
     }
-
-    const visible = rows.children.length > 0;
-    section.style.display = visible ? 'block' : 'none';
-    return visible;
+    return this.showRows('#material-impact', '#material-impact-rows', rows);
   }
 
   private renderPopulationImpact(results: SimulationResults): boolean {
-    const section = this.querySelector('#population-impact') as HTMLElement;
-    const rows = this.querySelector('#population-impact-rows')!;
-    rows.innerHTML = '';
+    const rows: HTMLElement[] = [];
+    const [defender, ...attackers] = state.fleets;
+    const canBombard = defender && !isNpcComposition(defender.shipTypes);
+    for (const fleet of canBombard ? attackers : []) {
+      const bucket = results.populationBombardment.byAttacker[fleet.id]?.find(
+        ({ damage }) => damage === state.sectorPopulation
+      );
+      if (!bucket) continue;
 
-    const defender = state.fleets[0];
-    const visible =
-      Boolean(defender) &&
-      !isNpcComposition(defender.shipTypes) &&
-      Object.keys(results.populationBombardment.byAttacker).length > 0;
-    if (!visible) {
-      section.style.display = 'none';
-      return false;
+      const probability = this.formatPercent(bucket.atLeastProbability);
+      const row = el(
+        'div',
+        {
+          className: 'population-attacker-row',
+          ariaLabel: `${fleet.name}: ${probability} chance to destroy all ${state.sectorPopulation} population`,
+        },
+        el('div', { className: 'population-attacker-label' }, fleet.name),
+        el('strong', { className: 'population-destroyed-value' }, probability)
+      );
+      rows.push(this.applyResultColor(row, fleet.id));
     }
-
-    for (const fleet of state.fleets.slice(1)) {
-      const bombardment = results.populationBombardment.byAttacker[fleet.id];
-      if (!bombardment) continue;
-
-      const row = document.createElement('div');
-      row.className = 'population-attacker-row';
-      this.applyResultColor(row, fleet.id);
-
-      const label = document.createElement('div');
-      label.className = 'population-attacker-label';
-      label.textContent = fleet.name;
-
-      const selectedBucket = bombardment.find(
-        (bucket) => bucket.damage === state.sectorPopulation
-      );
-      if (!selectedBucket) continue;
-
-      const probability = document.createElement('strong');
-      probability.className = 'population-destroyed-value';
-      probability.textContent = this.formatPercent(
-        selectedBucket.atLeastProbability
-      );
-      row.setAttribute(
-        'aria-label',
-        `${fleet.name}: ${probability.textContent} chance to destroy all ${state.sectorPopulation} population`
-      );
-
-      row.appendChild(label);
-      row.appendChild(probability);
-      rows.appendChild(row);
-    }
-
-    section.style.display = 'block';
-    return true;
+    return this.showRows('#population-impact', '#population-impact-rows', rows);
   }
 
   private renderReputationImpact(results: SimulationResults): boolean {
-    const section = this.querySelector('#reputation-impact') as HTMLElement;
-    const rows = this.querySelector('#reputation-impact-rows')!;
-    rows.innerHTML = '';
-
-    if (!results.reputationDraws.available) {
-      section.style.display = 'none';
-      return false;
-    }
-
+    const rows: HTMLElement[] = [];
+    const draws = results.reputationDraws;
+    const byFleet = draws.available ? draws.byFleet : undefined;
     for (const fleet of state.fleets) {
       if (isNpcComposition(fleet.shipTypes)) continue;
-      const reputation = results.reputationDraws.byFleet[fleet.id];
+      const reputation = byFleet?.[fleet.id];
       if (!reputation) continue;
 
-      const row = document.createElement('div');
-      row.className = 'reputation-impact-row';
-      this.applyResultColor(row, fleet.id);
-
-      const label = document.createElement('span');
-      label.textContent = fleet.name;
-      const value = document.createElement('strong');
-      value.textContent = this.formatImpactNumber(reputation.expectedDraws);
-
+      const expected = this.formatImpactNumber(reputation.expectedDraws);
       const distribution = Object.entries(reputation.probabilityByDrawCount)
         .map(
           ([draws, probability]) =>
             `${draws} draw${draws === '1' ? '' : 's'}: ${this.formatPercent(probability)}`
         )
         .join('; ');
-      row.title = distribution;
-      row.setAttribute(
-        'aria-label',
-        `${fleet.name}: ${value.textContent} expected reputation draws. ${distribution}`
+      const row = el(
+        'div',
+        {
+          className: 'reputation-impact-row',
+          title: distribution,
+          ariaLabel: `${fleet.name}: ${expected} expected reputation draws. ${distribution}`,
+        },
+        el('span', {}, fleet.name),
+        el('strong', {}, expected)
       );
-
-      row.appendChild(label);
-      row.appendChild(value);
-      rows.appendChild(row);
+      rows.push(this.applyResultColor(row, fleet.id));
     }
-
-    const visible = rows.children.length > 0;
-    section.style.display = visible ? 'block' : 'none';
-    return visible;
+    return this.showRows('#reputation-impact', '#reputation-impact-rows', rows);
   }
 
   private renderSurvivors(results: SimulationResults) {
-    const grid = this.querySelector('#survivors-grid')!;
-    grid.innerHTML = '';
-    for (const [fleetKey, survivors] of this.orderedByFleet(
-      results.expectedSurvivors
-    )) {
-      grid.appendChild(this.createSurvivorCard(fleetKey, survivors));
-    }
+    this.querySelector('#survivors-grid')!.replaceChildren(
+      ...this.orderedByFleet(results.expectedSurvivors).map(
+        ([fleetKey, survivors]) => this.createSurvivorCard(fleetKey, survivors)
+      )
+    );
   }
 
   // In on-screen order, with unknown fleets last.
@@ -411,7 +343,6 @@ export class ResultsElement extends HTMLElement {
     probability: number,
     survivors: Record<string, Record<string, number>>
   ): HTMLElement {
-    const row = document.createElement('tr');
     const shortFleetNames = deriveShortFleetNames(state.fleets);
     const survivingFleets = state.fleets
       .map((fleet, index) => ({
@@ -421,75 +352,63 @@ export class ResultsElement extends HTMLElement {
       }))
       .filter((entry) => entry.text !== '—');
 
-    if (survivingFleets.length === 1) {
-      this.applyResultColor(row, survivingFleets[0].key);
-    } else if (survivingFleets.length === 0) {
-      row.classList.add('draw-result');
-    }
-
-    const factionCell = document.createElement('td');
-    const shipsCell = document.createElement('td');
     if (survivingFleets.length === 0) {
-      factionCell.colSpan = 2;
-      factionCell.textContent = 'No surviving ships';
-    } else {
-      survivingFleets.forEach((entry, index) => {
-        if (index > 0) {
-          shipsCell.appendChild(document.createElement('br'));
-        }
-        const label = document.createElement('span');
-        label.className = 'composition-fleet-label';
-        this.applyResultColor(label, entry.key);
-        label.title = entry.label;
-
-        const suffixMatch = entry.label.match(/^(.*?)(\s+\d+)$/);
-        const name = document.createElement('span');
-        name.className = 'composition-fleet-name';
-        name.textContent = suffixMatch?.[1] ?? entry.label;
-        label.appendChild(name);
-
-        if (suffixMatch) {
-          const suffix = document.createElement('span');
-          suffix.className = 'composition-fleet-suffix';
-          suffix.textContent = suffixMatch[2];
-          label.appendChild(suffix);
-        }
-
-        factionCell.appendChild(label);
-        const ships = document.createElement('span');
-        ships.className = 'composition-ship-label';
-        this.applyResultColor(ships, entry.key);
-        ships.textContent = entry.text;
-        shipsCell.appendChild(ships);
-      });
+      const row = this.createMessageRow('No surviving ships', probability);
+      return this.applyResultColor(row, 'Draw');
     }
 
-    const probabilityCell = document.createElement('td');
-    probabilityCell.className = 'composition-probability';
-    probabilityCell.textContent = this.formatPercent(probability);
+    const factionCell = el('td');
+    const shipsCell = el('td');
+    survivingFleets.forEach(({ key, label, text }, index) => {
+      if (index > 0) shipsCell.append(el('br'));
+      factionCell.append(this.createCompositionLabel(key, label));
+      const ships = el('span', { className: 'composition-ship-label' }, text);
+      shipsCell.append(this.applyResultColor(ships, key));
+    });
 
-    row.appendChild(factionCell);
-    if (survivingFleets.length > 0) {
-      row.appendChild(shipsCell);
-    }
-    row.appendChild(probabilityCell);
-    return row;
+    const row = el(
+      'tr',
+      {},
+      factionCell,
+      shipsCell,
+      this.createProbabilityCell(probability)
+    );
+    return survivingFleets.length === 1
+      ? this.applyResultColor(row, survivingFleets[0].key)
+      : row;
   }
 
-  private createOtherCompositionRow(probability: number): HTMLElement {
-    const row = document.createElement('tr');
+  // Keeps the number in view when a long name is cut off.
+  private createCompositionLabel(fleetKey: string, text: string): HTMLElement {
+    const [, name, suffix] = text.match(/^(.*?)(\s+\d+)?$/)!;
+    const label = el(
+      'span',
+      { className: 'composition-fleet-label', title: text },
+      el('span', { className: 'composition-fleet-name' }, name)
+    );
+    if (suffix) {
+      label.append(
+        el('span', { className: 'composition-fleet-suffix' }, suffix)
+      );
+    }
+    return this.applyResultColor(label, fleetKey);
+  }
 
-    const outcomesCell = document.createElement('td');
-    outcomesCell.colSpan = 2;
-    outcomesCell.textContent = 'Other outcomes';
+  private createMessageRow(message: string, probability: number): HTMLElement {
+    return el(
+      'tr',
+      {},
+      el('td', { colSpan: 2 }, message),
+      this.createProbabilityCell(probability)
+    );
+  }
 
-    const probabilityCell = document.createElement('td');
-    probabilityCell.className = 'composition-probability';
-    probabilityCell.textContent = this.formatPercent(probability);
-
-    row.appendChild(outcomesCell);
-    row.appendChild(probabilityCell);
-    return row;
+  private createProbabilityCell(probability: number): HTMLElement {
+    return el(
+      'td',
+      { className: 'composition-probability' },
+      this.formatPercent(probability)
+    );
   }
 
   private createSurvivorCard(
@@ -507,39 +426,27 @@ export class ResultsElement extends HTMLElement {
     }
     if (rows.length === 0) rows = [['–', '']];
 
-    const card = document.createElement('div');
-    card.className = 'survivor-fleet-card ui-panel';
-    this.applyResultColor(card, fleetKey);
-
-    const nameDiv = document.createElement('div');
-    nameDiv.className = 'survivor-fleet-name';
-    nameDiv.textContent = this.fleetLabel(fleetKey);
-
-    const table = document.createElement('table');
-    table.className = 'survivor-ships-table';
-
-    const tbody = document.createElement('tbody');
-    tbody.className = 'survivor-ships-tbody';
-
-    rows.forEach(([type, count]) => {
-      const row = document.createElement('tr');
-
-      const typeCell = document.createElement('td');
-      typeCell.textContent = type;
-
-      const countCell = document.createElement('td');
-      countCell.textContent = count;
-
-      row.appendChild(typeCell);
-      row.appendChild(countCell);
-      tbody.appendChild(row);
-    });
-
-    table.appendChild(tbody);
-    card.appendChild(nameDiv);
-    card.appendChild(table);
-
-    return card;
+    const card = el(
+      'div',
+      { className: 'survivor-fleet-card ui-panel' },
+      el(
+        'div',
+        { className: 'survivor-fleet-name' },
+        this.fleetLabel(fleetKey)
+      ),
+      el(
+        'table',
+        { className: 'survivor-ships-table' },
+        el(
+          'tbody',
+          { className: 'survivor-ships-tbody' },
+          ...rows.map(([type, count]) =>
+            el('tr', {}, el('td', {}, type), el('td', {}, count))
+          )
+        )
+      )
+    );
+    return this.applyResultColor(card, fleetKey);
   }
 
   private formatPercent(value: number): string {
@@ -550,15 +457,19 @@ export class ResultsElement extends HTMLElement {
     return Number.isInteger(value) ? value.toString() : value.toFixed(1);
   }
 
-  private applyResultColor(element: HTMLElement, fleetKey: string) {
+  private applyResultColor<T extends HTMLElement>(
+    element: T,
+    fleetKey: string
+  ): T {
     if (fleetKey === 'Draw') {
       element.classList.add('draw-result');
-      return;
+      return element;
     }
     const fleetIndex = this.fleetIndex(fleetKey);
-    if (fleetIndex === Number.MAX_SAFE_INTEGER) return;
+    if (fleetIndex === Number.MAX_SAFE_INTEGER) return element;
     element.classList.add('fleet-result');
     element.style.setProperty('--fleet-result', fleetColor(fleetIndex).color);
+    return element;
   }
 
   private fleetIndex(fleetKey: string): number {
@@ -572,6 +483,12 @@ export class ResultsElement extends HTMLElement {
     return index === Number.MAX_SAFE_INTEGER
       ? fleetKey
       : state.fleets[index].name;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'calc-results': ResultsElement;
   }
 }
 

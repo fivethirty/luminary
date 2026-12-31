@@ -34,7 +34,7 @@ import {
   SHIP_NAMES,
   SHIP_QUANTITY_LIMITS,
 } from '@game/ship-presets';
-import type { SelectorElement } from '../selector';
+import { el } from '@ui/el';
 import { preloadImages } from '@ui/preload-images';
 
 const BLUEPRINT_IMAGES: Record<BlueprintShipType, string> = {
@@ -65,6 +65,16 @@ function partSearchText(entry: ShipPart, groupLabel: string): string {
     .toLowerCase();
 }
 
+function partImage(entry: ShipPart): HTMLImageElement {
+  return el('img', {
+    src: entry.image,
+    alt: '',
+    width: 128,
+    height: 128,
+    decoding: 'sync',
+  });
+}
+
 export class ShipBlueprintElement extends HTMLElement {
   shipType!: ShipTypeConfig;
   fleetId!: string;
@@ -81,7 +91,7 @@ export class ShipBlueprintElement extends HTMLElement {
       SHIP_NAMES[matchShipPreset(this.shipType.type, this.shipType.config)];
     this.querySelector('.ship-name')!.textContent = this.shipName;
 
-    const quantity = this.querySelector('calc-selector') as SelectorElement;
+    const quantity = this.querySelector('calc-selector')!;
     quantity.label = `${this.shipName} quantity`;
     quantity.min = 0;
     quantity.max = SHIP_QUANTITY_LIMITS[this.shipType.type];
@@ -185,31 +195,23 @@ export class ShipBlueprintElement extends HTMLElement {
       );
       const entry = partId ? PART_BY_ID.get(partId) : undefined;
       if (blocked) {
-        const cover = document.createElement('span');
-        cover.className = 'blueprint-slot blueprint-slot-blocked';
-        place(cover);
+        place(
+          el('span', { className: 'blueprint-slot blueprint-slot-blocked' })
+        );
         return;
       }
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'blueprint-slot';
+      const button = el(
+        'button',
+        {
+          type: 'button',
+          className: 'blueprint-slot',
+          ariaPressed: String(index === this.selectedSlot),
+          ariaLabel: `Slot ${index + 1}: ${entry?.name ?? 'empty'}${entry?.tier === 'homebrew' ? ' (homebrew)' : ''}`,
+        },
+        ...(entry ? [partImage(entry)] : [])
+      );
       button.dataset.slot = String(index);
       button.classList.toggle('selected', index === this.selectedSlot);
-      button.setAttribute('aria-pressed', String(index === this.selectedSlot));
-      button.setAttribute(
-        'aria-label',
-        `Slot ${index + 1}: ${entry?.name ?? 'empty'}${entry?.tier === 'homebrew' ? ' (homebrew)' : ''}`
-      );
-
-      if (entry) {
-        const image = document.createElement('img');
-        image.src = entry.image;
-        image.alt = '';
-        image.width = 128;
-        image.height = 128;
-        image.decoding = 'sync';
-        button.appendChild(image);
-      }
       button.addEventListener('click', () => {
         this.selectedSlot = index;
         slots.querySelectorAll('.blueprint-slot').forEach((slot) => {
@@ -247,10 +249,7 @@ export class ShipBlueprintElement extends HTMLElement {
       '.extra-slot select'
     ) as HTMLSelectElement;
     select.setAttribute('aria-label', `${this.shipName} extra upgrade`);
-    const option = document.createElement('option');
-    option.value = 'mus';
-    option.textContent = PART_BY_ID.get('mus')!.name;
-    select.appendChild(option);
+    select.append(el('option', { value: 'mus' }, PART_BY_ID.get('mus')!.name));
     select.addEventListener('change', () => {
       setBlueprintMuonSource(
         this.fleetId,
@@ -424,46 +423,43 @@ export class ShipBlueprintElement extends HTMLElement {
   private renderPartGroups() {
     const target = this.querySelector('.part-groups') as HTMLElement;
     target.replaceChildren(
-      ...partGroups(this.blueprintType).map(({ label, parts }) => {
-        const section = document.createElement('section');
-        section.className = 'part-group';
-        const heading = document.createElement('h4');
-        heading.className = 'ui-eyebrow';
-        heading.textContent = label;
-        const grid = document.createElement('div');
-        grid.className = 'part-grid';
-        grid.append(...parts.map((entry) => this.partButton(entry, label)));
-        section.append(heading, grid);
-        return section;
-      })
+      ...partGroups(this.blueprintType).map(({ label, parts }) =>
+        el(
+          'section',
+          { className: 'part-group' },
+          el('h4', { className: 'ui-eyebrow' }, label),
+          el(
+            'div',
+            { className: 'part-grid' },
+            ...parts.map((entry) => this.partButton(entry, label))
+          )
+        )
+      )
     );
     this.querySelector('.part-dialog-body')!.scrollTop = 0;
     this.filterParts('');
   }
 
   private partButton(entry: ShipPart, groupLabel: string): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'part-option';
-    button.dataset.partId = entry.id;
-    button.setAttribute('aria-label', entry.name);
-    button.dataset.search = partSearchText(entry, groupLabel);
     const currentPartId =
       this.selectedSlot === null
         ? undefined
         : this.shipType.blueprint?.slots[this.selectedSlot];
     const alreadyInstalled = currentPartId === entry.id;
-    button.disabled = alreadyInstalled;
-    if (alreadyInstalled) button.title = 'Already installed in this slot';
-
-    const image = document.createElement('img');
-    image.src = entry.image;
-    image.alt = '';
-    image.width = 128;
-    image.height = 128;
-    image.decoding = 'sync';
-    button.append(image);
-    button.addEventListener('click', () => this.installSelectedPart(entry.id));
+    const button = el(
+      'button',
+      {
+        type: 'button',
+        className: 'part-option',
+        ariaLabel: entry.name,
+        disabled: alreadyInstalled,
+        title: alreadyInstalled ? 'Already installed in this slot' : '',
+        onclick: () => this.installSelectedPart(entry.id),
+      },
+      partImage(entry)
+    );
+    button.dataset.partId = entry.id;
+    button.dataset.search = partSearchText(entry, groupLabel);
     return button;
   }
 
@@ -483,6 +479,12 @@ export class ShipBlueprintElement extends HTMLElement {
     });
     const empty = this.querySelector('.part-search-empty') as HTMLElement;
     empty.hidden = anyVisible;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'calc-ship-blueprint': ShipBlueprintElement;
   }
 }
 

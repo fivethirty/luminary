@@ -11,7 +11,6 @@ import gcdsTileImage from '../../../assets/ship-tiles/ai-gcds.webp';
 import advancedGcdsTileImage from '../../../assets/ship-tiles/ai-gcdsadv.webp';
 import worldsAfarGcdsTileImage from '../../../assets/ship-tiles/ai-gcdswa.webp';
 
-import type { SelectorElement } from '../selector';
 import { preloadImages } from '@ui/preload-images';
 import {
   addOrSwapShipPreset,
@@ -82,7 +81,7 @@ export class ShipTypeElement extends HTMLElement {
   }
 
   private bindQuantity(shipName: string) {
-    const quantity = this.querySelector('calc-selector') as SelectorElement;
+    const quantity = this.querySelector('calc-selector')!;
     quantity.label = `${shipName} quantity`;
     quantity.min = 0;
     quantity.max = SHIP_QUANTITY_LIMITS[this.shipType.type];
@@ -94,6 +93,12 @@ export class ShipTypeElement extends HTMLElement {
       this.renderFielded();
     });
     this.renderFielded();
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'calc-ship-type': ShipTypeElement;
   }
 }
 
