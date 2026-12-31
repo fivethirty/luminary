@@ -2,7 +2,6 @@ import type { CombatRunResult } from '@calc/combat-runner';
 import { calculatePopulationBombardment } from '@calc/population-bombardment';
 import { ShipType } from '@calc/ship';
 import '@ui/components/fleet';
-import type { FleetElement } from '@ui/components/fleet';
 import '@ui/components/results';
 import {
   state,
@@ -13,6 +12,7 @@ import {
   replaceFleets,
   setSimulationResults,
 } from '@ui/state';
+import { el } from '@ui/el';
 import { methodNote } from '@ui/method-note';
 import { encodeBattleHash, parseBattleHash } from '@ui/share';
 import { deriveFleetNames, MAX_FLEETS } from '@ui/fleet-metadata';
@@ -48,8 +48,7 @@ function renderFleets() {
   updateFleetNames();
 
   state.fleets.forEach((fleet, index) => {
-    const fleetElement = document.createElement('calc-fleet') as FleetElement;
-    fleetElement.fleet = fleet;
+    const fleetElement = el('calc-fleet', { fleet });
 
     if (index >= 2) {
       fleetElement.setAttribute('can-remove', 'true');
@@ -232,7 +231,7 @@ function applySimulationResult(
 function renderResults() {
   const resultsContainer = document.getElementById('results-container');
   if (!resultsContainer) return;
-  resultsContainer.replaceChildren(document.createElement('calc-results'));
+  resultsContainer.replaceChildren(el('calc-results'));
 }
 
 function handleRouteChange() {

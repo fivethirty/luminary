@@ -91,4 +91,10 @@ export class SelectorElement extends HTMLElement {
   }
 }
 
+declare global {
+  interface HTMLElementTagNameMap {
+    'calc-selector': SelectorElement;
+  }
+}
+
 customElements.define('calc-selector', SelectorElement);

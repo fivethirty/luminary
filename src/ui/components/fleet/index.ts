@@ -1,8 +1,6 @@
 import html from './fleet.html?raw';
 import '../ship-type';
 import '../ship-blueprint';
-import type { ShipTypeElement } from '../ship-type';
-import type { ShipBlueprintElement } from '../ship-blueprint';
 import { isPlayerShipType } from '@calc/ship';
 import type { FleetState } from '@ui/state';
 import {
@@ -13,6 +11,7 @@ import {
   toggleAntimatterSplitter,
 } from '@ui/state';
 import { ANCIENTS, FACTIONS, type FactionId } from '@game/factions';
+import { el } from '@ui/el';
 import { fleetColor, fleetRoleName } from '@ui/fleet-metadata';
 
 export class FleetElement extends HTMLElement {
@@ -100,10 +99,8 @@ export class FleetElement extends HTMLElement {
     const select = this.querySelector('.faction-select') as HTMLSelectElement;
     select.setAttribute('aria-label', `${role} faction`);
     const addOption = (value: string, label: string) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      select.appendChild(option);
+      const option = el('option', { value }, label);
+      select.append(option);
       return option;
     };
     addOption('', 'Faction').disabled = true;
@@ -125,27 +122,17 @@ export class FleetElement extends HTMLElement {
   }
 
   private renderShips() {
-    const shipsContainer = this.querySelector('.fleet-ships') as HTMLDivElement;
-    shipsContainer.innerHTML = '';
-
-    this.fleet.shipTypes.forEach((shipType) => {
-      if (isPlayerShipType(shipType.type)) {
-        const blueprintElement = document.createElement(
-          'calc-ship-blueprint'
-        ) as ShipBlueprintElement;
-        blueprintElement.shipType = shipType;
-        blueprintElement.fleetId = this.fleet.id;
-        blueprintElement.factionId = this.fleet.factionId;
-        shipsContainer.appendChild(blueprintElement);
-        return;
-      }
-      const shipElement = document.createElement(
-        'calc-ship-type'
-      ) as ShipTypeElement;
-      shipElement.shipType = shipType;
-      shipElement.fleetId = this.fleet.id;
-      shipsContainer.appendChild(shipElement);
-    });
+    this.querySelector('.fleet-ships')!.replaceChildren(
+      ...this.fleet.shipTypes.map((shipType) =>
+        isPlayerShipType(shipType.type)
+          ? el('calc-ship-blueprint', {
+              shipType,
+              fleetId: this.fleet.id,
+              factionId: this.fleet.factionId,
+            })
+          : el('calc-ship-type', { shipType, fleetId: this.fleet.id })
+      )
+    );
   }
 
   private updateTechControls() {
@@ -153,6 +140,12 @@ export class FleetElement extends HTMLElement {
       '.antimatter-splitter-checkbox'
     ) as HTMLInputElement;
     splitter.checked = this.fleet.antimatterSplitter;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'calc-fleet': FleetElement;
   }
 }
 
